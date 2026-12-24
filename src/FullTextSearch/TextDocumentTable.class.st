@@ -204,6 +204,13 @@ TextDocumentTable >> numberOf: anObject [
 	^ table at: (self indexOf: anObject)
 ]
 
+{ #category : 'storing' }
+TextDocumentTable >> readFrom: aReader [
+	"I am new."
+
+	(aReader readAll: [ aReader readKey ]) do: [ :each | self accept: (self add: each) ]
+]
+
 { #category : 'removing' }
 TextDocumentTable >> remove: aNumber [
 
@@ -237,4 +244,11 @@ TextDocumentTable >> sweep [
 	"Remove the documents whose object is gone, and answer their numbers."
 
 	^ #(  )
+]
+
+{ #category : 'storing' }
+TextDocumentTable >> writeOn: aWriter [
+	"None of my numbers is dead."
+
+	aWriter writeAll: (keys first: last) do: [ :each | aWriter writeKey: each ]
 ]

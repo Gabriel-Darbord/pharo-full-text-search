@@ -165,6 +165,15 @@ TextTermTable >> postingsFor: aString [
 	^ (array at: index) ifNil: [ self add: (TextPostings new term: aString) at: index ]
 ]
 
+{ #category : 'storing' }
+TextTermTable >> readFrom: aReader [
+
+	self setSorted: (aReader readAll: [
+				 TextPostings new
+					 readFrom: aReader;
+					 yourself ])
+]
+
 { #category : 'converting' }
 TextTermTable >> renumbered: numbers [
 	"Answer the same table with the new number of each document. The words of dead documents are left out."
@@ -176,6 +185,16 @@ TextTermTable >> renumbered: numbers [
 			postings := each renumbered: numbers.
 			postings isEmpty ifFalse: [ terms add: postings ] ].
 	^ terms
+]
+
+{ #category : 'initialization' }
+TextTermTable >> setSorted: anArray [
+	"anArray has postings in the order of their words, each word once."
+
+	array := Array new: (anArray size * 2 max: 32) asLargerPowerOfTwo.
+	anArray do: [ :each | array at: (self indexOf: each term) put: each ].
+	size := anArray size.
+	sorted := anArray
 ]
 
 { #category : 'accessing' }
@@ -216,4 +235,10 @@ TextTermTable >> startingWith: aString [
 TextTermTable >> trim [
 
 	self do: [ :each | each trim ]
+]
+
+{ #category : 'storing' }
+TextTermTable >> writeOn: aWriter [
+
+	aWriter writeAll: self sorted do: [ :each | each writeOn: aWriter ]
 ]

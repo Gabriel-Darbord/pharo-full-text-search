@@ -63,6 +63,15 @@ TextFieldContent >> lengths [
 	^ lengths
 ]
 
+{ #category : 'storing' }
+TextFieldContent >> read: anInteger from: aReader [
+
+	lengths := WordArray new: (anInteger max: 1).
+	1 to: anInteger do: [ :number | lengths at: number put: aReader readNumber ].
+	totalLength := lengths sum.
+	terms readFrom: aReader
+]
+
 { #category : 'removing' }
 TextFieldContent >> remove: aNumber [
 
@@ -97,4 +106,12 @@ TextFieldContent >> terms [
 TextFieldContent >> totalLength [
 
 	^ totalLength
+]
+
+{ #category : 'storing' }
+TextFieldContent >> write: anInteger on: aWriter [
+	"anInteger is the number of documents. None of them is dead."
+
+	1 to: anInteger do: [ :number | aWriter writeNumber: (lengths at: number) ].
+	terms writeOn: aWriter
 ]

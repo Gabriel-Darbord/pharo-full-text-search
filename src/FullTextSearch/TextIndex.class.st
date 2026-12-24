@@ -16,6 +16,8 @@ Each object that I hold is a document. It has one text for each field, and a blo
 
 `add:` reads an object. Send it again when the object has changed. `remove:` forgets it. Both can come at any time, also while another process searches.
 
+`saveTo:` writes me to a file, and `openFrom:` takes the file back in an index with the same fields, without reading a text again.
+
 `search:` takes a text that a person types, or a `TextQuery`. It answers a `TextAnswer`.
 
 An object is found again by `=`, as in a Set. There are other ways to hold the objects:
@@ -135,6 +137,36 @@ TextIndex >> answer: aQuery to: matches limit: anInteger [
 		  keys: keys
 		  scores: scores
 		  limit: anInteger
+]
+
+{ #category : 'private' }
+TextIndex >> asBytes [
+
+	^ mutex critical: [
+			  | writer |
+			  documents deadCount > 0 ifTrue: [ self compact ].
+			  writer := TextIndexWriter new.
+			  writer writeAll: fields do: [ :each |
+					  writer
+						  writeString: each name;
+						  writeString: each analyzer signature ].
+			  documents writeOn: writer.
+			  contents do: [ :each | each write: documents last on: writer ].
+			  writer contents ]
+]
+
+{ #category : 'private' }
+TextIndex >> checkFields: anArray [
+	"anArray has the name of each field in a file, and the signature of its analyzer."
+
+	| names |
+	names := anArray collect: [ :each | each key ].
+	names = (fields collect: [ :each | each name ] as: Array) ifFalse: [
+		TextIndexFileError signal: ('The file has other fields: {1}' format: { (', ' join: names) }) ].
+	fields with: anArray do: [ :field :each |
+			field analyzer signature = each value ifFalse: [
+					TextIndexFileError signal:
+						('The file has other words in the field {1}, as its analyzer has changed. Read the objects again' format: { field name }) ] ]
 ]
 
 { #category : 'cleaning' }
@@ -285,6 +317,13 @@ TextIndex >> isEmpty [
 ]
 
 { #category : 'private' }
+TextIndex >> newFileFor: aFileReference [
+	"Answer where the bytes are until they take the place of aFileReference."
+
+	^ aFileReference parent / (aFileReference basename , '.new')
+]
+
+{ #category : 'private' }
 TextIndex >> newSearch [
 	"The mutex is mine during the whole search."
 
@@ -302,6 +341,18 @@ TextIndex >> newSearch [
 TextIndex >> objectOfKey: anObject [
 
 	^ objectBlock value: anObject
+]
+
+{ #category : 'storing' }
+TextIndex >> openFrom: aFile [
+	"Take what an index with the same fields wrote to aFile, in place of what I hold. No text is read. When the file cannot be used, a TextIndexFileError says why, and I stay as I was."
+
+	| file new |
+	documents isIdentity ifTrue: [ TextIndexError signal: 'An index of identity or a weak one cannot be opened from a file' ].
+	file := aFile asFileReference.
+	new := self newFileFor: file.
+	(file exists not and: [ new exists ]) ifTrue: [ file := new ].
+	self readFrom: (TextIndexReader on: (file binaryReadStreamDo: [ :stream | stream upToEnd ]))
 ]
 
 { #category : 'configuring' }
@@ -348,6 +399,24 @@ TextIndex >> ranking: aRanking [
 	ranking := aRanking
 ]
 
+{ #category : 'private' }
+TextIndex >> readFrom: aReader [
+
+	| names newDocuments newContents |
+	names := aReader readAll: [ aReader readString -> aReader readString ].
+	self checkFields: names.
+	newDocuments := TextDocumentTable new.
+	newDocuments readFrom: aReader.
+	newContents := names collect: [ :each |
+			               TextFieldContent new
+				               read: newDocuments last from: aReader;
+				               yourself ].
+	aReader readEnd.
+	mutex critical: [
+			contents := newContents.
+			documents := newDocuments ]
+]
+
 { #category : 'removing' }
 TextIndex >> remove: anObject [
 
@@ -389,6 +458,24 @@ TextIndex >> removeNumber: aNumber [
 
 	contents do: [ :each | each remove: aNumber ].
 	documents remove: aNumber
+]
+
+{ #category : 'storing' }
+TextIndex >> saveTo: aFile [
+	"Write what I know to aFile, a file reference or a path. The texts are not in it, but their words are. The bytes go to a new file first, which then takes the place of the old one: when something goes wrong in between, one of the two is whole. Others can search while the file is written."
+
+	| file new bytes |
+	documents isIdentity ifTrue: [
+			TextIndexError signal:
+				'An index of identity or a weak one cannot be saved: the objects in the file would be other objects. Make the index with keyOf:objectOf:' ].
+	file := aFile asFileReference.
+	new := self newFileFor: file.
+	bytes := self asBytes.
+	new ensureDelete.
+	new binaryWriteStreamDo: [ :stream | stream nextPutAll: bytes ].
+	file ensureDelete.
+	new renameTo: file basename.
+	^ aFile
 ]
 
 { #category : 'searching' }

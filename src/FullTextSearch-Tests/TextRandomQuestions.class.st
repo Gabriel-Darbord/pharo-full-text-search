@@ -22,6 +22,23 @@ TextRandomQuestions class >> seed: anInteger [
 	^ self new setRandom: (Random seed: anInteger)
 ]
 
+{ #category : 'accessing' }
+TextRandomQuestions >> addFieldsTo: anIndex from: aBlock [
+	"aBlock answers the texts of an object. Each field makes other words of a text."
+
+	^ anIndex
+		  field: #plain of: [ :object | (aBlock value: object) first ];
+		  field: #code
+		  of: [ :object | (aBlock value: object) second ]
+		  weight: 2
+		  analyzer: TextAnalyzer code;
+		  field: #english
+		  of: [ :object | (aBlock value: object) third ]
+		  weight: 0.5
+		  language: 'english';
+		  yourself
+]
+
 { #category : 'comparing' }
 TextRandomQuestions >> hitsIn: anAnswer [
 
@@ -32,19 +49,9 @@ TextRandomQuestions >> hitsIn: anAnswer [
 
 { #category : 'accessing' }
 TextRandomQuestions >> index [
-	"Answer an empty index for my objects. Each field makes other words of a text."
+	"Answer an empty index for my objects."
 
-	^ TextIndex identity
-		  field: #plain of: [ :object | object first ];
-		  field: #code
-		  of: [ :object | object second ]
-		  weight: 2
-		  analyzer: TextAnalyzer code;
-		  field: #english
-		  of: [ :object | object third ]
-		  weight: 0.5
-		  language: 'english';
-		  yourself
+	^ self addFieldsTo: TextIndex identity from: [ :object | object ]
 ]
 
 { #category : 'comparing' }

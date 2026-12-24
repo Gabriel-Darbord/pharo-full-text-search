@@ -159,6 +159,19 @@ TextPostings >> printOn: aStream [
 		nextPut: $)
 ]
 
+{ #category : 'storing' }
+TextPostings >> readFrom: aReader [
+
+	term := aReader readString.
+	previousDocument := aReader readNumber.
+	lastDocument := aReader readNumber.
+	lastCount := aReader readNumber.
+	lastPlace := aReader readNumber.
+	documentsSize := aReader readNumber.
+	placesSize := aReader readNumber.
+	bytes := aReader readBytes: self usedSize
+]
+
 { #category : 'accessing' }
 TextPostings >> reader [
 
@@ -256,6 +269,21 @@ TextPostings >> writeLastDocument [
 					writeInDocuments: step + 1;
 					writeInDocuments: lastCount ].
 	previousDocument := lastDocument
+]
+
+{ #category : 'storing' }
+TextPostings >> writeOn: aWriter [
+
+	aWriter
+		writeString: term;
+		writeNumber: previousDocument;
+		writeNumber: lastDocument;
+		writeNumber: lastCount;
+		writeNumber: lastPlace;
+		writeNumber: documentsSize;
+		writeNumber: placesSize;
+		writeBytes: bytes from: 1 to: documentsSize;
+		writeBytes: bytes from: bytes size - placesSize + 1 to: bytes size
 ]
 
 { #category : 'private' }
