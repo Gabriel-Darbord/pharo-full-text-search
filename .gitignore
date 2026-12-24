@@ -1,0 +1,4 @@
+# What the checks download and write.
+/checks/downloads/
+/checks/results/
+__pycache__/

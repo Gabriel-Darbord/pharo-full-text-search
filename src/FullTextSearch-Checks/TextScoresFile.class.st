@@ -1,0 +1,109 @@
+"
+I write what another search program needs to answer the same questions as a `TextIndex`, and what the index answered. The programs in `checks` read it.
+
+The index has one field. I write in the directory `checks/results`:
+
+- `name-texts.txt`: the words of each text on a line, as the analyzer of the field made them;
+- `name-questions.txt`: the words of each question, in the same way;
+- `name-scores.bin`: for each question the number of hits, then the number of the text of each hit from 1, then their scores. The numbers take 4 bytes and the scores 8, the low byte first.
+
+A text has its number as key in the index.
+"
+Class {
+	#name : 'TextScoresFile',
+	#superclass : 'Object',
+	#instVars : [
+		'name',
+		'index'
+	],
+	#category : 'FullTextSearch-Checks-Support',
+	#package : 'FullTextSearch-Checks',
+	#tag : 'Support'
+}
+
+{ #category : 'instance creation' }
+TextScoresFile class >> named: aString texts: aCollection analyzer: anAnalyzer [
+	"Read the texts and write their words."
+
+	^ self new
+		  setName: aString;
+		  readTexts: aCollection analyzer: anAnalyzer;
+		  yourself
+]
+
+{ #category : 'private' }
+TextScoresFile >> analyzer [
+
+	^ index fields first analyzer
+]
+
+{ #category : 'writing' }
+TextScoresFile >> answer: aCollection [
+	"Answer each question of aCollection, a string, as the texts that have any of its words."
+
+	self writeWordsOf: aCollection to: 'questions.txt'.
+	(self file: 'scores.bin') binaryWriteStreamDo: [ :stream |
+		aCollection do: [ :each | stream nextPutAll: (self bytesOf: (index search: (self queryOf: each))) ] ]
+]
+
+{ #category : 'private' }
+TextScoresFile >> bytesOf: anAnswer [
+
+	| bytes size |
+	size := anAnswer size.
+	bytes := ByteArray new: 4 + (12 * size).
+	bytes unsignedLongAt: 1 put: size bigEndian: false.
+	anAnswer doWithIndex: [ :hit :rank |
+			bytes unsignedLongAt: rank * 4 + 1 put: hit object bigEndian: false.
+			bytes doubleAt: 4 * size + (8 * rank) - 3 put: hit score bigEndian: false ].
+	^ bytes
+]
+
+{ #category : 'private' }
+TextScoresFile >> file: aString [
+	"Answer an empty file, as a stream does not shorten one that is there."
+
+	^ (FullTextSearchChecks results / (String streamContents: [ :stream | stream << name << '-' << aString ]))
+		  ensureDelete;
+		  yourself
+]
+
+{ #category : 'accessing' }
+TextScoresFile >> index [
+
+	^ index
+]
+
+{ #category : 'private' }
+TextScoresFile >> queryOf: aString [
+
+	| words |
+	words := OrderedCollection new.
+	self analyzer rawWordsIn: aString do: [ :start :raw :position :analysis | words add: raw ].
+	^ TextQuery any: (words collect: [ :each | TextQuery word: each ])
+]
+
+{ #category : 'writing' }
+TextScoresFile >> readTexts: aCollection analyzer: anAnalyzer [
+
+	index := TextIndex new
+		         field: #text of: [ :number | aCollection at: number ] analyzer: anAnalyzer;
+		         addAll: (1 to: aCollection size);
+		         yourself.
+	self writeWordsOf: aCollection to: 'texts.txt'
+]
+
+{ #category : 'initialization' }
+TextScoresFile >> setName: aString [
+
+	name := aString
+]
+
+{ #category : 'private' }
+TextScoresFile >> writeWordsOf: aCollection to: aString [
+
+	(self file: aString) writeStreamDo: [ :stream |
+			aCollection do: [ :each |
+					(self analyzer stringsIn: each) do: [ :word | stream nextPutAll: word ] separatedBy: [ stream space ].
+					stream lf ] ]
+]
