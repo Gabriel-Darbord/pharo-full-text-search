@@ -24,7 +24,7 @@ breaker: cuts a text into words; it understands `wordsIn:do:`.
 steps: the steps, in order.
 maximumWordSize: only the first characters of a longer word are looked at.
 known: what the steps made of the words I have seen, as the same words come again and again. It is forgotten when there is too much of it.
-mutex: guards what changes `known`, as several processes can share me.
+mutex: one process at a time reads or changes `known`, as several processes can share me.
 "
 Class {
 	#name : 'TextAnalyzer',
@@ -121,15 +121,16 @@ TextAnalyzer >> addStep: aStep before: aClass [
 
 { #category : 'private' }
 TextAnalyzer >> analysisOf: aString [
-	"Several processes read the dictionary without the mutex. While one of them changes it, another can at worst miss a word and analyze it again."
+	"Read the dictionary inside of the mutex too: when another process makes it grow during the read, the answer can be that of another word. The steps can take long, so they work outside of it. Two processes can then analyze the same word, with the same result."
 
-	^ known at: aString ifAbsent: [
-			  | analysis |
-			  analysis := self analyze: aString with: steps.
-			  mutex critical: [
-					  known size < self maximumKnownWords ifFalse: [ self forgetWords ].
-					  known at: aString put: analysis ].
-			  analysis ]
+	| analysis |
+	analysis := mutex critical: [ known at: aString ifAbsent: [ nil ] ].
+	analysis ifNotNil: [ ^ analysis ].
+	analysis := self analyze: aString with: steps.
+	mutex critical: [
+			known size < self maximumKnownWords ifFalse: [ self forgetWords ].
+			known at: aString put: analysis ].
+	^ analysis
 ]
 
 { #category : 'private' }
