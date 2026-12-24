@@ -171,18 +171,19 @@ TextExcerpt >> markedFrom: aString to: anotherString [
 
 { #category : 'private' }
 TextExcerpt >> piecesOf: aString from: start to: stop places: places [
-	"Places can share characters: then they are one piece."
+	"Places can share characters, and can start before the excerpt or end after it. So I take from each place only what is in the excerpt and in no place before it."
 
 	| next |
 	next := start.
 	^ Array streamContents: [ :stream |
 			  places do: [ :each |
-					  (each stop >= next and: [ each start <= stop ]) ifTrue: [
-							  each start > next ifTrue: [
-									  stream nextPut: (aString copyFrom: next to: each start - 1) -> false.
-									  next := each start ].
-							  stream nextPut: (aString copyFrom: next to: (each stop min: stop)) -> true.
-							  next := each stop + 1 ] ].
+					  | first last |
+					  first := each start max: next.
+					  last := each stop min: stop.
+					  first <= last ifTrue: [
+							  first > next ifTrue: [ stream nextPut: (aString copyFrom: next to: first - 1) -> false ].
+							  stream nextPut: (aString copyFrom: first to: last) -> true.
+							  next := last + 1 ] ].
 			  next <= stop ifTrue: [ stream nextPut: (aString copyFrom: next to: stop) -> false ] ]
 ]
 

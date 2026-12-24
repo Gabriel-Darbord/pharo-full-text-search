@@ -139,6 +139,61 @@ TextExcerptTest >> testPartsOfAName [
 ]
 
 { #category : 'tests' }
+TextExcerptTest >> testPhrasesThatOverlap [
+	"The first phrase is longer than the excerpt, and the second one starts in it."
+
+	| text question |
+	text := 'one two three four five six seven eight nine ten'.
+	question := '"one two three four" "three four five six seven"'.
+	self
+		assert: text
+		for: question
+		size: 10
+		shows: '[one two th] …'.
+	self
+		assert: text
+		for: question
+		size: 100
+		shows: '[one two three four][ five six seven] eight nine ten'
+]
+
+{ #category : 'tests' }
+TextExcerptTest >> testPiecesOfManyPlaces [
+	"Each character of the excerpt is there once, and is marked when it is in a place."
+
+	| random text query |
+	random := Random seed: 185.
+	text := 'abcdefghijklmnopqrstuvwxyz'.
+	query := TextQuery word: 'a'.
+	2000 timesRepeat: [
+			| places from to pieces marks |
+			places := (1 to: (random nextInteger: 5)) collect: [ :each |
+					          | start |
+					          start := random nextInteger: text size.
+					          TextPlace
+						          field: #text
+						          start: start
+						          stop: start + (random nextInteger: text size - start + 1) - 1
+						          string: ''
+						          query: query ].
+			places := places sorted: #start ascending , #stop ascending.
+			from := random nextInteger: text size.
+			to := from + (random nextInteger: text size - from + 1) - 1.
+			pieces := TextExcerpt new
+				          piecesOf: text
+				          from: from
+				          to: to
+				          places: places.
+			pieces do: [ :each | self denyEmpty: each key ].
+			self assert: (pieces flatCollect: [ :each | each key ] as: String) equals: (text copyFrom: from to: to).
+			marks := pieces flatCollect: [ :each | Array new: each key size withAll: each value ] as: Array.
+			self
+				assert: marks
+				equals:
+				((from to: to) collect: [ :index | places anySatisfy: [ :each | index between: each start and: each stop ] ] as: Array) ]
+]
+
+{ #category : 'tests' }
 TextExcerptTest >> testRepeatedWords [
 	"A word that comes twice in the question has its places once, also when one of them is for a field."
 
