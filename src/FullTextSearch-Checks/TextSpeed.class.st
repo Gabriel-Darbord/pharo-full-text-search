@@ -7,7 +7,7 @@ TextSpeed randomTexts report.
 TextSpeed evenTexts report
 ```
 
-`report` shows for each group of questions the median and the time under which 95 of 100 questions are. `reportStages` shows where the time of a question goes. The numbers depend on the machine, so no check reads them.
+`report` shows for each group of questions the median and the time under which 95 of 100 questions are. `reportStages` shows where the time of a question goes. `reportLeftOut` shows how many scores and blocks a search for the best hits leaves out. The numbers depend on the machine, so no check reads them.
 
 questions: associations from the name of a group to its questions. To the groups that I am given, I add `common`, with the most common words of the index.
 index: the index of the texts. Their numbers are its keys.
@@ -165,6 +165,17 @@ TextSpeed >> readPostingsOf: aQuery in: aSearch [
 					term postingsIn: terms for: aSearch do: [ :postings :factor | postings documentsDo: [ :document :count |  ] ] ] ] ]
 ]
 
+{ #category : 'private' }
+TextSpeed >> readTexts [
+	"Make the index, unless a report did."
+
+	index ifNil: [
+			index := self newIndex
+				         addAll: (1 to: texts size);
+				         yourself ].
+	self addCommonQuestions
+]
+
 { #category : 'measuring' }
 TextSpeed >> report [
 	"Answer a line for each measure. The memory of the index is what it needs besides the texts."
@@ -192,14 +203,57 @@ TextSpeed >> report [
 ]
 
 { #category : 'measuring' }
+TextSpeed >> reportLeftOut [
+	"Answer how much work a search for the best 10 hits leaves out, for each group of questions, and how many of its answers are not the first 10 of a search in all the documents. This does not depend on the machine."
+
+	self readTexts.
+	^ String streamContents: [ :stream |
+			  questions do: [ :group |
+					  stream << name << ', ' << group key.
+					  self reportLeftOutOf: group value on: stream.
+					  stream cr ] ]
+]
+
+{ #category : 'private' }
+TextSpeed >> reportLeftOutOf: aCollection on: aStream [
+	"A word of a question that a document has makes one score. The blocks and the scores are those of the questions that take the path #ranges."
+
+	| paths shares wrong blocks skippedBlocks |
+	paths := Bag new.
+	shares := OrderedCollection new.
+	wrong := blocks := skippedBlocks := 0.
+	aCollection do: [ :question |
+			| query search |
+			query := index queryOf: question.
+			search := TextBestSearch best: 10 for: query in: index newSearch.
+			paths add: search path.
+			((index hitsOf: search for: query) collect: [ :each | each key -> each score ])
+			= ((index search: query limit: 10) collect: [ :each | each key -> each score ] as: Array) ifFalse: [ wrong := wrong + 1 ].
+			search path = #ranges ifTrue: [
+					shares add: 1 - (search scorer scoreCount / search scorer allScoreCount).
+					search scorer readersDo: [ :each |
+							blocks := blocks + each blockCount.
+							skippedBlocks := skippedBlocks + each skippedBlockCount ] ] ].
+	aStream << (': {1} questions, {2} wrong answers' format: {
+			 aCollection size.
+			 wrong }).
+	#( #ranges #found #all ) do: [ :path |
+			aStream << (', {1} on the path {2}' format: {
+					 (paths occurrencesOf: path).
+					 path }) ].
+	shares ifEmpty: [ ^ self ].
+	aStream << (', {1} of {2} blocks never read, scores left out: median {3} %, 95 of 100 over {4} %' format: {
+			 skippedBlocks.
+			 blocks.
+			 ((self part: 0.5 of: shares) * 100 printShowingDecimalPlaces: 1).
+			 ((self part: 0.05 of: shares) * 100 printShowingDecimalPlaces: 1) })
+]
+
+{ #category : 'measuring' }
 TextSpeed >> reportStages [
 	"Answer where the time of a question goes, for each group. The postings are read twice: once alone, and once for the scores."
 
-	index ifNil: [
-			index := self newIndex
-				         addAll: (1 to: texts size);
-				         yourself ].
-	self addCommonQuestions.
+	self readTexts.
 	^ String streamContents: [ :stream |
 			  questions do: [ :group |
 					  (stream << name << ', ')
@@ -229,6 +283,7 @@ TextSpeed >> stagesOf: aCollection [
 			stages next.
 			self stagesOf: question in: stages.
 			stages of: 'search:limit: 10' do: [ (index search: question limit: 10) asArray ].
+			stages of: 'bestHits: 10 for:' do: [ index bestHits: 10 for: question ].
 			stages of: 'from a key to the rows of the window' do: [
 					presenter search: question.
 					(presenter hitTable items first: (20 min: presenter hitTable items size)) do: [ :hit | hit shownTextOfSize: 160 ] ] ].
@@ -314,7 +369,9 @@ TextSpeed >> timeQuestions: aCollection as: aString on: aStream [
 
 	| times |
 	times := aCollection collect: [ :each | self timeOf: [ (index search: each limit: 10) asArray ] ].
-	aStream cr << aString << ', search:limit: ' << (self summaryOf: times)
+	aStream cr << aString << ', search:limit: ' << (self summaryOf: times).
+	times := aCollection collect: [ :each | self timeOf: [ index bestHits: 10 for: each ] ].
+	aStream cr << aString << ', bestHits:for: ' << (self summaryOf: times)
 ]
 
 { #category : 'private' }

@@ -107,4 +107,5 @@ a record that must be read.
 | `excerpt`, `places`, `explain` of a hit | the hit only |
 
 `search:` makes all of these possible, so it gives a score to each document that
-it finds.
+it finds. When you need only the first hits, [`bestHits:for:`](best-hits.md)
+answers the same ones in less time.

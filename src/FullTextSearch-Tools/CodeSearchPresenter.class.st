@@ -94,11 +94,11 @@ CodeSearchPresenter >> show: aHit [
 ]
 
 { #category : 'private' }
-CodeSearchPresenter >> statusOf: anAnswer [
+CodeSearchPresenter >> statusOf: hits [
 	"While the code is read, an answer can miss something."
 
 	| found |
-	found := super statusOf: anAnswer.
+	found := super statusOf: hits.
 	^ searcher progress = 1
 		  ifTrue: [ found ]
 		  ifFalse: [

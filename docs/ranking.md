@@ -21,6 +21,9 @@ The score of a question is the sum of the scores of its words. A word that has a
 
 A score has no unit. Compare it only with the other scores of the same question.
 
+To find only the best hits, not all the documents need a score. See
+[Only the best hits](best-hits.md).
+
 ## Weights
 
 A word in a title often says more than a word in a long text:

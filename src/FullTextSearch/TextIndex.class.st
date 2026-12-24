@@ -18,7 +18,14 @@ Each object that I hold is a document. It has one text for each field, and a blo
 
 `saveTo:` writes me to a file, and `openFrom:` takes the file back in an index with the same fields, without reading a text again.
 
-`search:` takes a text that a person types, or a `TextQuery`. It answers a `TextAnswer`.
+`search:` takes a text that a person types, or a `TextQuery`. It answers a `TextAnswer`, which knows all the documents that were found. When only the first ones are wanted, `bestHits:for:` answers them in less time. It does not say how many there are in all:
+
+```smalltalk
+| index |
+index := TextIndex of: [ :text | text ].
+index addAll: #( 'old fonts' 'new fonts' 'fonts' ).
+(index bestHits: 2 for: 'fonts') collect: [ :hit | hit object ]. ""#('fonts' 'old fonts')""
+```
 
 An object is found again by `=`, as in a Set. There are other ways to hold the objects:
 
@@ -160,6 +167,17 @@ TextIndex >> asBytes [
 			  writer contents ]
 ]
 
+{ #category : 'searching' }
+TextIndex >> bestHits: anInteger for: aQuestion [
+	"Answer an array with the best anInteger hits, or all when there are fewer. They are the first ones of search:, in the same order and with the same scores. I leave out the documents that cannot be one of them, so I do not know how many there are in all: ask search: for this."
+
+	| query hits |
+	query := self queryOf: aQuestion.
+	^ mutex critical: [
+			  [ hits isNil ] whileTrue: [ hits := self hitsOf: (TextBestSearch best: anInteger for: query in: self newSearch) for: query ].
+			  hits ]
+]
+
 { #category : 'private' }
 TextIndex >> checkFields: anArray [
 	"anArray has the name of each field in a file, and the signature of its analyzer."
@@ -285,6 +303,19 @@ TextIndex >> fieldNamed: aSymbol [
 TextIndex >> fields [
 
 	^ fields copy
+]
+
+{ #category : 'private' }
+TextIndex >> hitsOf: aBestSearch for: aQuery [
+	"In a weak index the garbage collector can take an object during the search. Answer nil then: another document takes its place."
+
+	^ Array new: aBestSearch documents size streamContents: [ :stream |
+			  aBestSearch documents with: aBestSearch scores do: [ :document :score |
+					  stream nextPut: (TextHit
+							   index: self
+							   query: aQuery
+							   key: ((documents at: document) ifNil: [ ^ nil ])
+							   score: score) ] ]
 ]
 
 { #category : 'testing' }

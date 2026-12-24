@@ -54,7 +54,7 @@ TextSearchPresenterTest >> testManyHits [
 	presenter := TextSearchPresenter on: index.
 	presenter questionField text: 'fonts'.
 	self assert: presenter hitTable items size equals: 200.
-	self assert: presenter status label equals: '302 found, the best 200 are shown'
+	self assert: presenter status label equals: 'More than 200 found, the best 200 are shown'
 ]
 
 { #category : 'tests' }
