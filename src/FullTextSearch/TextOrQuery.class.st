@@ -25,6 +25,12 @@ TextOrQuery >> matchesIn: aSearch [
 	^ aSearch union: (children collect: [ :each | each matchesIn: aSearch ])
 ]
 
+{ #category : 'searching' }
+TextOrQuery >> scorerIn: aSearch [
+
+	^ aSearch scorerOfAny: (children collect: [ :each | each scorerIn: aSearch ])
+]
+
 { #category : 'printing' }
 TextOrQuery >> strength [
 

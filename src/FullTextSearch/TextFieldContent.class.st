@@ -13,6 +13,7 @@ content totalLength. ""2""
 terms: a `TextTermTable`.
 lengths: how many words the text of each document has, by its number.
 totalLength: the sum of the lengths, for the documents that are alive.
+blocks: the `TextBlocks` of the common words, by their postings. They are made when a question needs them, and nothing of them is in a file.
 "
 Class {
 	#name : 'TextFieldContent',
@@ -20,7 +21,8 @@ Class {
 	#instVars : [
 		'terms',
 		'lengths',
-		'totalLength'
+		'totalLength',
+		'blocks'
 	],
 	#category : 'FullTextSearch-Index',
 	#package : 'FullTextSearch',
@@ -46,6 +48,25 @@ TextFieldContent >> add: words as: aNumber [
 				           startingAt: 1;
 				           yourself ].
 	lengths at: aNumber put: words size // 2
+]
+
+{ #category : 'accessing' }
+TextFieldContent >> blocksByteCount [
+	"Answer how much memory the blocks use, in bytes. They are not in a file."
+
+	^ blocks ifNil: [ 0 ] ifNotNil: [ blocks inject: blocks sizeInMemory into: [ :sum :each | sum + each byteCount ] ]
+]
+
+{ #category : 'accessing' }
+TextFieldContent >> blocksOf: aPostings in: aDocumentTable during: aSearch [
+	"Answer the TextBlocks of a word, or nil when the word is rare, as it is read faster without them. They are made when somebody asks for them, and then only what has changed is read."
+
+	| found |
+	aPostings documentsSize < 1024 ifTrue: [ ^ nil ].
+	blocks ifNil: [ blocks := IdentityDictionary new ].
+	found := blocks at: aPostings ifAbsent: [ TextBlocks on: aPostings ].
+	found updateWith: aDocumentTable lengths: lengths during: aSearch.
+	^ blocks at: aPostings put: found
 ]
 
 { #category : 'initialization' }

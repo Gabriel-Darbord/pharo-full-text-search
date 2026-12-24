@@ -73,6 +73,12 @@ TextPhraseQuery >> phrasesIn: aSearch do: aBlock [
 	aBlock value: self
 ]
 
+{ #category : 'searching' }
+TextPhraseQuery >> scorerIn: aSearch [
+
+	^ aSearch scorerOf: self
+]
+
 { #category : 'initialization' }
 TextPhraseQuery >> setString: aString [
 

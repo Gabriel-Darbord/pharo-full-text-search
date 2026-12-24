@@ -60,6 +60,12 @@ TextFieldQuery >> query [
 	^ query
 ]
 
+{ #category : 'searching' }
+TextFieldQuery >> scorerIn: aSearch [
+
+	^ aSearch within: field do: [ query scorerIn: aSearch ]
+]
+
 { #category : 'initialization' }
 TextFieldQuery >> setField: aSymbol query: aQuery [
 
