@@ -54,7 +54,8 @@ python checks/cranfield.py
 best 1, 10 and 100 hits too. It also reads the answers of a search that is wrong
 on purpose, and fails when it finds no mistake there. `TextBestHitsCheck` writes
 in `checks/results/best-hits.txt` how many questions took each
-[path](best-hits.md#which-questions-win).
+[path](best-hits.md#where-documents-can-be-left-out). `wentOver` is how many
+began with the ranges and then looked at all the documents.
 
 The other programs get the words that this project made of the texts. So the
 comparison is about the index and the scores, and not about how a text is cut.
@@ -82,12 +83,13 @@ With the group `Checks`, evaluate these lines:
 ```smalltalk no example
 TextSpeed imageMethods report.
 TextSpeed randomTexts report.
-TextSpeed evenTexts report
+TextSpeed evenTexts report.
+TextSpeed codeSearch reportWords
 ```
 
-Each one builds an index and answers a report. It has the time and the allocated
-bytes of three things: to read only the words, to build with `add:` for each
-text, and to build with `addAll:`. Then come the memory, the file, and the time
+Each of the first three builds an index and answers a report. It has the time
+and the allocated bytes of three things: to read only the words, to build with
+`add:` for each text, and to build with `addAll:`. Then come the memory, the file, and the time
 of each group of questions, with `search:limit:` and with `bestHits:for:`. A
 group has a median, and the time that 95 of 100 questions stay under. Then `python checks/speed.py even methods random` does the same with
 Tantivy, with the same texts and questions.
@@ -105,6 +107,11 @@ the words of the question, the postings, the scores, the keys, the order, the
 excerpts, and the way from a key on the keyboard to the rows of the window. For
 each stage it shows the time, the memory that was allocated, and the time in the
 garbage collector.
+
+`reportWords` compares `search:limit:` and `bestHits:for:` for questions of 1 to
+20 common words, with 10 hits and with the 200 hits of a window. It also says for
+how many questions `bestHits:for:` was slower. `codeSearch` is the index of the
+window for the code, with its five fields. The other texts have one field.
 
 `reportLeftOut` shows how many blocks and scores a search for the best 10 hits
 leaves out, how many of its answers are wrong, which must be 0, and how much

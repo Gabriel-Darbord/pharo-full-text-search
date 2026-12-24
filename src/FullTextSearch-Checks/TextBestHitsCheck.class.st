@@ -62,5 +62,5 @@ TextBestHitsCheck >> testQuestions [
 			counts addAll: check counts ].
 	self show: counts.
 	self assert: (counts occurrencesOf: #ranges) + (counts occurrencesOf: #found) + (counts occurrencesOf: #all) equals: 10000.
-	#( #ranges #found #all #tied #kept #reopened ) do: [ :each | self assert: (counts includes: each) ]
+	#( #ranges #found #all #wentOver #tied #kept #reopened ) do: [ :each | self assert: (counts includes: each) ]
 ]

@@ -18,7 +18,7 @@ Each object that I hold is a document. It has one text for each field, and a blo
 
 `saveTo:` writes me to a file, and `openFrom:` takes the file back in an index with the same fields, without reading a text again.
 
-`search:` takes a text that a person types, or a `TextQuery`. It answers a `TextAnswer`, which knows all the documents that were found. When only the first ones are wanted, `bestHits:for:` answers them in less time. It does not say how many there are in all:
+`search:` takes a text that a person types, or a `TextQuery`. It answers a `TextAnswer`, which knows all the documents that were found. When only the first few are wanted, `bestHits:for:` answers them, often in much less time when a common word is in the question. It does not say how many there are in all:
 
 ```smalltalk
 | index |

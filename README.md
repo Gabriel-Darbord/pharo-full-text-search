@@ -86,8 +86,8 @@ or a search by meaning is the better choice.
   messages
 - [The order of the answers](docs/ranking.md): BM25, weights, `explain`
 - [Answers](docs/answers.md): pages, excerpts, counts, another order
-- [Only the best hits](docs/best-hits.md): faster answers for common words, and
-  why they are exact
+- [Only the best hits](docs/best-hits.md): when this is faster, and why the
+  answers are exact
 - [Files](docs/files.md): save an index and open it again
 - [Search in the code](docs/code-search.md): the window, and the inspector
 - [Choosing a search program](docs/choosing.md)

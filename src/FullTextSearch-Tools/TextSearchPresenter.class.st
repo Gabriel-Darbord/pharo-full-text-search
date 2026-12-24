@@ -1,5 +1,5 @@
 "
-I am a field for a question, with the hits below it. I search while the person types. I say how many objects were found, when they all are in the table, or what is wrong in the question. The words that were found in the selected hit are in bold.
+I am a field for a question, with the hits below it. I search while the person types. I say how many objects were found, or what is wrong in the question. The words that were found in the selected hit are in bold.
 
 ```smalltalk
 | index |
@@ -10,7 +10,7 @@ index addAll: #( 'old fonts' 'new fonts' ).
 
 The inspector shows me as a pane of a `TextIndex`.
 
-searcher: a `TextIndex`, or another object that understands `bestHits:for:`.
+searcher: a `TextIndex`, or another object that understands `search:limit:`.
 "
 Class {
 	#name : 'TextSearchPresenter',
@@ -126,14 +126,14 @@ TextSearchPresenter >> questionField [
 
 { #category : 'actions' }
 TextSearchPresenter >> search: aString [
-	"Answer aString in the table. While a question is typed it is often wrong for a moment, so an error is a line of text and no window. I ask for one hit more than I show, and so I know whether there are more."
+	"Answer aString in the table. While a question is typed it is often wrong for a moment, so an error is a line of text and no window. I do not use bestHits:for:, for with this many hits it saves no time, and it does not know how many there are in all."
 
-	| hits |
+	| answer |
 	(aString allSatisfy: [ :each | each isSeparator ]) ifTrue: [ ^ self showHits: #(  ) status: '' ].
-	hits := [ searcher bestHits: self maximumHits + 1 for: aString ]
-		        on: TextQueryError , TextSearchTimeout
-		        do: [ :error | ^ self showHits: #(  ) status: error description ].
-	self showHits: (hits first: (hits size min: self maximumHits)) status: (self statusOf: hits)
+	answer := [ searcher search: aString limit: self maximumHits ]
+		          on: TextQueryError , TextSearchTimeout
+		          do: [ :error | ^ self showHits: #(  ) status: error description ].
+	self showHits: answer asArray status: (self statusOf: answer)
 ]
 
 { #category : 'initialization' }
@@ -167,10 +167,9 @@ TextSearchPresenter >> status [
 ]
 
 { #category : 'private' }
-TextSearchPresenter >> statusOf: hits [
-	"To count all the hits of a common word takes much longer than to find the best ones."
+TextSearchPresenter >> statusOf: anAnswer [
 
-	^ hits size > self maximumHits
-		  ifTrue: [ 'More than {1} found, the best {1} are shown' format: { self maximumHits } ]
-		  ifFalse: [ hits size printString , ' found' ]
+	^ String streamContents: [ :stream |
+			  stream << anAnswer total printString << ' found'.
+			  anAnswer total > anAnswer size ifTrue: [ stream << ', the best ' << anAnswer size printString << ' are shown' ] ]
 ]

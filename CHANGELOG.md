@@ -14,8 +14,8 @@
 - Scores by BM25, with an explanation of each score.
 - Answers with pages, excerpts, places, counts by a property, and another order.
 - `bestHits:for:` answers only the first hits of a question. It is exact, and it
-  leaves out documents that cannot be among them. The window for the code uses
-  it, and says "More than 200 found" when it does not know the number.
+  leaves out documents that cannot be among them. When this would take longer
+  than to look at all the documents, it looks at all of them.
 - `addAll:` reads many objects quicker than `add:` for each one, and an analyzer
   makes the words with less memory.
 - An index can be saved to a file and opened again. A damaged file is refused.

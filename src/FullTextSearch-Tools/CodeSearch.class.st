@@ -84,7 +84,7 @@ CodeSearch >> allKeys [
 
 { #category : 'searching' }
 CodeSearch >> bestHits: anInteger for: aQuestion [
-	"Answer an array with the best hits only. This is much faster than search: for a word that is everywhere in the code, but it does not say how many hits there are in all."
+	"Answer an array with the best hits only. For ten hits of one common word this is much faster than search:. For most questions with several words it takes about the same time. It does not say how many hits there are in all."
 
 	self readChanges.
 	^ index bestHits: anInteger for: aQuestion

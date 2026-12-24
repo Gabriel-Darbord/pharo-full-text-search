@@ -10,7 +10,7 @@ Between two questions, objects are added, changed and removed. From time to time
 questions: a `TextRandomSkewedQuestions`.
 texts: a dictionary from a key, an integer, to an array with the text of each field.
 index: the index of the keys.
-counts: a bag of what happened. The paths of `TextBestSearch` are in it.
+counts: a bag of what happened. The paths of `TextBestSearch` are in it, and #wentOver when one began with the ranges and then looked at all the documents.
 kept: arrays of an answer and what it said when it was new.
 highestKey: the last key that was given.
 searchClass: `TextBestSearch`, or a class that is wrong on purpose.
@@ -153,6 +153,7 @@ TextRandomBestHits >> is: anInteger rightFor: aQuery [
 	self countTiesOf: answer at: anInteger.
 	search := searchClass best: anInteger for: aQuery in: index newSearch.
 	counts add: search path.
+	(search path = #all and: [ search readRangeCount > 0 ]) ifTrue: [ counts add: #wentOver ].
 	^ {
 		  (index bestHits: anInteger for: aQuery).
 		  (index hitsOf: search for: aQuery).

@@ -107,5 +107,6 @@ a record that must be read.
 | `excerpt`, `places`, `explain` of a hit | the hit only |
 
 `search:` makes all of these possible, so it gives a score to each document that
-it finds. When you need only the first hits, [`bestHits:for:`](best-hits.md)
-answers the same ones in less time.
+it finds. When you need only the first few hits, [`bestHits:for:`](best-hits.md)
+answers the same ones. It can take much less time when the question has a common
+word. [Which questions win](best-hits.md#which-questions-win) says when.

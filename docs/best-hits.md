@@ -13,8 +13,8 @@ index addAll: #( 'old fonts' 'new fonts' 'fonts' ).
 They are the first hits of `search:`, with the same scores, in the same order.
 Two hits with the same score are in the order in which the index read them.
 
-It does not say how many documents there are in all, because it does not look at
-all of them. When you need this number, more pages, counts by a property or
+It does not say how many documents there are in all, because often it does not
+look at all of them. When you need this number, more pages, counts by a property or
 another order, use `search:`. See
 [what needs all the documents](answers.md#what-needs-all-the-documents-that-were-found).
 
@@ -41,6 +41,21 @@ A question is then answered in this way:
 4. Inside a range, the words with low bounds may not be enough together for
    the score to beat. Then a document needs one of the other words. The common
    words are looked up only for the documents that are left.
+
+To read the documents range by range takes more time for each score than to
+read all of them at once. So this way is taken only when it needs less work. The
+search looks at this two times:
+
+- **Before the bounds.** The bounds are a number for each word, each field and
+  each range. When there are more of them than scores, the search looks at all
+  the documents.
+- **After the first ranges.** These have the highest bounds, so the score to beat
+  is then nearly as high as it will be. The search counts the ranges that are
+  left, and compares the work for them with the work for all the documents.
+  When all the documents are less work, it starts again and looks at all of them.
+  Only the bounds and a small part of the ranges were read for nothing.
+
+The answer is the same in each case.
 
 The names of these ideas are *block-max* indexes and *MaxScore*. The algorithm
 WAND goes through the postings of all the words together instead, one document
@@ -79,24 +94,41 @@ low on purpose, and must then find wrong answers.
 
 ## Which questions win
 
-| Question | What is done |
+| Question | Time |
 | --- | --- |
-| a word, also in several fields | documents are left out |
-| words with `AND`, `OR`, `NOT` or a minus | documents are left out |
-| a start of a word or a word that is nearly right, with up to 16 words in the index | documents are left out |
+| ten hits of one common word | much less than `search:` |
+| ten hits of a common word and a rare one | much less than `search:` |
+| two or more words that are about as common | often the same as `search:` |
+| many words, such as a text that was pasted | about the same as `search:`, or a little longer |
+| a hundred hits or more | often the same as `search:` |
+| only words that few documents have | the same as `search:`, which is fast enough |
+
+So use `bestHits:for:` for a short list of hits. For a long list, use
+`search:limit:`, which also knows how many hits there are in all.
+
+The fields play a part too. The bounds of the fields are added, but few
+documents have the word in all of them. So the bounds of an index with several
+fields say less, and more questions look at all the documents.
+
+The win is large when a few documents are much better than the others. Nothing
+can be left out when all of them are about as good. The texts
+`TextSpeed evenTexts` are made for this case. `bestHits:for:` then takes a little
+longer than `search:`, for the bounds and the first ranges.
+
+## Where documents can be left out
+
+| Part of a question | What is done |
+| --- | --- |
+| a word, also in several fields | documents can be left out |
+| words with `AND`, `OR`, `NOT` or a minus | documents can be left out |
+| a start of a word or a word that is nearly right, with up to 16 words in the index | documents can be left out |
 | the same with more words | this part is searched in full, as the bounds of many words say little |
 | a phrase of several words | this part is searched in full, as nobody knows before how many documents have it, and the scores need this number |
-| only words that few documents have | the search is that of `search:`, which is fast enough |
 | more than 1,000 hits, or more than one of 20 documents | the search is that of `search:` |
 | a ranking that is not monotone | the search is that of `search:` |
 
 A part that is searched in full still saves something: the hits are not put in
 order, and the other parts can leave out documents.
-
-The win is large when a few documents are much better than the others. Nothing
-can be left out when all of them are about as good. Then the bounds are work for
-nothing, and `bestHits:for:` can take longer than `search:`. The texts
-`TextSpeed evenTexts` are made for this case.
 
 `TextBestSearch` does the work, and says how:
 
@@ -109,6 +141,9 @@ search path. "#ranges"
 search readRangeCount < search rangeCount. "true"
 search scorer scoreCount < search scorer allScoreCount. "true"
 ```
+
+The path is `#ranges` when documents could be left out, `#found` when each part
+was searched in full, and `#all` when the search looked at all the documents.
 
 ## What it costs
 

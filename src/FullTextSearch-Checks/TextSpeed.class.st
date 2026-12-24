@@ -4,10 +4,11 @@ I measure how long an index takes to read many texts and to answer questions, an
 ```smalltalk
 TextSpeed imageMethods report.
 TextSpeed randomTexts report.
-TextSpeed evenTexts report
+TextSpeed evenTexts report.
+TextSpeed codeSearch reportWords
 ```
 
-`report` shows for each group of questions the median and the time under which 95 of 100 questions are. `reportStages` shows where the time of a question goes. `reportLeftOut` shows how many scores and blocks a search for the best hits leaves out. The numbers depend on the machine, so no check reads them.
+`report` shows for each group of questions the median and the time under which 95 of 100 questions are. `reportStages` shows where the time of a question goes. `reportLeftOut` shows how many scores and blocks a search for the best hits leaves out. `reportWords` compares `search:limit:` and `bestHits:for:` for questions of 1 to 20 common words, with 10 and with 200 hits. The numbers depend on the machine, so no check reads them.
 
 questions: associations from the name of a group to its questions. To the groups that I am given, I add `common`, with the most common words of the index.
 index: the index of the texts. Their numbers are its keys.
@@ -26,6 +27,22 @@ Class {
 	#package : 'FullTextSearch-Checks',
 	#tag : 'Support'
 }
+
+{ #category : 'instance creation' }
+TextSpeed class >> codeSearch [
+	"The index of the window for the code, with all its fields. It is for reportWords, as it has no texts of its own."
+
+	^ (self
+		   named: 'code'
+		   texts: #(  )
+		   questions: #(  )
+		   analyzer: TextAnalyzer code)
+		  index: (CodeSearch new
+				   readAll;
+				   stop;
+				   index);
+		  yourself
+]
 
 { #category : 'instance creation' }
 TextSpeed class >> evenTexts [
@@ -105,9 +122,7 @@ TextSpeed >> addCommonQuestions [
 
 	| words random |
 	(questions anySatisfy: [ :each | each key = 'common' ]) ifTrue: [ ^ self ].
-	words := index wordCounts collect: [ :each | each first ].
-	words := words select: [ :word | word allSatisfy: [ :letter | letter between: $a and: $z ] ].
-	words := words first: (50 min: words size).
+	words := self commonWords: 50.
 	random := Random seed: 1.
 	questions := questions copyWith: 'common'
 		             ->
@@ -123,10 +138,38 @@ TextSpeed >> analyze: aQuery [
 	^ aQuery
 ]
 
+{ #category : 'private' }
+TextSpeed >> bestTimeOf: aBlock [
+	"The garbage of other questions can be collected in one of the three. So this is right to compare two ways, and says nothing about the slowest questions."
+
+	^ ((1 to: 3) collect: [ :each | self timeOf: aBlock ]) min
+]
+
+{ #category : 'private' }
+TextSpeed >> commonWords: anInteger [
+	"Answer the words that are in the most texts. They have letters only, so that no program reads a sign as an operator. A word can be in several fields."
+
+	| seen words |
+	seen := Set new.
+	words := index wordCounts collect: [ :each | each first ].
+	words := words select: [ :word |
+			         (word allSatisfy: [ :letter | letter between: $a and: $z ]) and: [
+					         (seen includes: word) not and: [
+							         seen add: word.
+							         true ] ] ].
+	^ words first: (anInteger min: words size)
+]
+
 { #category : 'accessing' }
 TextSpeed >> index [
 
 	^ index
+]
+
+{ #category : 'initialization' }
+TextSpeed >> index: aTextIndex [
+
+	index := aTextIndex
 ]
 
 { #category : 'private' }
@@ -221,7 +264,7 @@ TextSpeed >> reportLeftOut [
 
 { #category : 'private' }
 TextSpeed >> reportLeftOutOf: aCollection on: aStream [
-	"A word of a question that a document has makes one score. The blocks and the scores are those of the questions that take the path #ranges."
+	"A word of a question that a document has makes one score. The blocks are those of the questions that take the path #ranges. A question on the path #all leaves out no score, and one on the path #found has none to leave out."
 
 	| paths shares wrong blocks skippedBlocks |
 	paths := Bag new.
@@ -234,6 +277,7 @@ TextSpeed >> reportLeftOutOf: aCollection on: aStream [
 			paths add: search path.
 			((index hitsOf: search for: query) collect: [ :each | each key -> each score ])
 			= ((index search: query limit: 10) collect: [ :each | each key -> each score ] as: Array) ifFalse: [ wrong := wrong + 1 ].
+			search path = #all ifTrue: [ shares add: 0 ].
 			search path = #ranges ifTrue: [
 					shares add: 1 - (search scorer scoreCount / search scorer allScoreCount).
 					search scorer readersDo: [ :each |
@@ -266,6 +310,26 @@ TextSpeed >> reportStages [
 						  cr;
 						  << (self stagesOf: group value) report;
 						  cr ] ]
+]
+
+{ #category : 'measuring' }
+TextSpeed >> reportWords [
+	"Answer the time of questions with 1 to 20 words, taken from the most common ones, for 10 hits and for the 200 of the window. slower is how many questions bestHits:for: takes longer for."
+
+	| random |
+	index ifNil: [ self readTexts ].
+	random := Random seed: 1.
+	^ String streamContents: [ :stream |
+			  #( #( 1 50 ) #( 1 500 ) #( 2 50 ) #( 2 500 ) #( 3 500 ) #( 6 500 ) #( 20 500 ) ) do: [ :pair |
+					  | words some |
+					  words := self commonWords: pair second.
+					  some := (1 to: 60) collect: [ :each | ' ' join: ((1 to: pair first) collect: [ :place | words atRandom: random ]) ].
+					  stream << ('{1}, {2} of the {3} most common words' format: {
+							   name.
+							   pair first.
+							   pair second }).
+					  #( 10 200 ) do: [ :size | self timeQuestions: some size: size on: stream ].
+					  stream cr ] ]
 ]
 
 { #category : 'initialization' }
@@ -391,6 +455,22 @@ TextSpeed >> timeQuestions: aCollection as: aString on: aStream [
 	aStream cr << aString << ', search:limit: ' << (self summaryOf: times).
 	times := aCollection collect: [ :each | self timeOf: [ index bestHits: 10 for: each ] ].
 	aStream cr << aString << ', bestHits:for: ' << (self summaryOf: times)
+]
+
+{ #category : 'private' }
+TextSpeed >> timeQuestions: aCollection size: anInteger on: aStream [
+
+	| all best |
+	all := aCollection collect: [ :each | self bestTimeOf: [ (index search: each limit: anInteger) asArray ] ].
+	best := aCollection collect: [ :each | self bestTimeOf: [ index bestHits: anInteger for: each ] ].
+	aStream
+		cr;
+		<< ('{1} hits, search:limit: {2}, bestHits:for: {3}, slower {4} of {5}' format: {
+						 anInteger.
+						 (self summaryOf: all).
+						 (self summaryOf: best).
+						 ((1 to: all size) count: [ :each | (best at: each) > (all at: each) ]).
+						 all size })
 ]
 
 { #category : 'private' }

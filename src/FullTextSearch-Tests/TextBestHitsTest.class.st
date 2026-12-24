@@ -20,6 +20,23 @@ TextBestHitsTest >> assertBestHitsOf: aQuestion in: anIndex [
 ]
 
 { #category : 'accessing' }
+TextBestHitsTest >> evenIndex [
+	"5,000 numbers. Each of six words is in a third of them, one time, and all the texts are as long as the others."
+
+	| index words |
+	words := #( 'alder' 'ash' 'beech' 'birch' 'elm' 'fir' ).
+	index := TextIndex new
+		         field: #text of: [ :number |
+				         ' ' join: {
+							         (words at: number \\ 6 + 1).
+							         (words at: number // 6 \\ 6 + 1).
+							         'leaf' } ];
+		         yourself.
+	index addAll: (1 to: 5000).
+	^ index
+]
+
+{ #category : 'accessing' }
 TextBestHitsTest >> pairsOf: hits [
 
 	^ hits collect: [ :each | each key -> each score ] as: Array
@@ -150,12 +167,41 @@ TextBestHitsTest >> testFewHits [
 ]
 
 { #category : 'tests' }
+TextBestHitsTest >> testGoesOverToAllDocuments [
+	"Each range can have a document with two of the words, so nearly none can be left out. The search sees this after a few ranges."
+
+	| index search |
+	index := self evenIndex.
+	search := self searchFor: 'alder ash beech birch' in: index.
+	self assert: search path equals: #all.
+	self assert: search readRangeCount > 0.
+	self assert: search readRangeCount * 4 < search rangeCount.
+	self assertBestHitsOf: 'alder ash beech birch' in: index.
+	self assertBestHitsOf: 'alder ash "birch leaf" beech' in: index
+]
+
+{ #category : 'tests' }
 TextBestHitsTest >> testLowBoundIsSeen [
 	"With bounds that are too low, the comparison must find mistakes."
 
 	self denyEmpty: ((TextRandomBestHits seed: 1 size: 400)
 			 searchClass: TextLowBoundSearch;
 			 mistakesIn: 50)
+]
+
+{ #category : 'tests' }
+TextBestHitsTest >> testManyWords [
+	"The words of a text that somebody pastes. The bounds of so many words are more work than the scores."
+
+	| index question search |
+	index := TextIndex new
+		         field: #text of: [ :number | ' ' join: ((1 to: 10) collect: [ :each | 'w' , (number * each \\ 211) asString ]) ];
+		         addAll: (1 to: 5000);
+		         yourself.
+	question := ' ' join: ((1 to: 200) collect: [ :each | 'w' , each asString ]).
+	search := self searchFor: question in: index.
+	self assert: search path equals: #all.
+	self assertBestHitsOf: question in: index
 ]
 
 { #category : 'tests' }
@@ -189,12 +235,32 @@ TextBestHitsTest >> testPaths [
 	| index |
 	index := self skewedIndex.
 	self assert: (self pathOf: 'common' in: index) equals: #ranges.
-	self assert: (self pathOf: 'common other' in: index) equals: #ranges.
-	self assert: (self pathOf: 'common AND other' in: index) equals: #ranges.
+	self assert: (self pathOf: 'common rare' in: index) equals: #ranges.
+	self assert: (self pathOf: 'common AND rare' in: index) equals: #ranges.
 	self assert: (self pathOf: 'common -other' in: index) equals: #ranges.
 	self assert: (self pathOf: '"common rare"' in: index) equals: #found.
 	self assert: (self pathOf: 'rare' in: index) equals: #all.
+	self assert: (self pathOf: 'common other' in: index) equals: #all.
 	self assert: (TextBestSearch best: 300 for: (index queryOf: 'common') in: index newSearch) path equals: #all
+]
+
+{ #category : 'tests' }
+TextBestHitsTest >> testPhraseIsSearchedOnce [
+	"When the search goes over to all the documents, it has the phrase already. In another field the same phrase finds something else."
+
+	| index phrase search |
+	index := TextIndex new
+		         field: #one of: [ :text | text ];
+		         field: #two of: [ :text | 'old fonts' ];
+		         addAll: #( 'new fonts' 'old fonts' );
+		         yourself.
+	phrase := TextQuery phrase: 'old fonts'.
+	search := index newSearch.
+	search within: #one do: [ phrase scorerIn: search ].
+	search within: #one do: [
+			self assert: (phrase matchesIn: search) identicalTo: (phrase matchesIn: search).
+			self assert: (phrase matchesIn: search) size equals: 1 ].
+	self assert: (phrase matchesIn: search) size equals: 2
 ]
 
 { #category : 'tests' }

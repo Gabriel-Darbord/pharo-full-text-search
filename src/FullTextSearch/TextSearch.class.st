@@ -8,6 +8,7 @@ deadline: the millisecond at which I give up, or nil. All that depends on the qu
 accumulator: a `TextAccumulator` that my questions use in turn. I make it when the first one needs it.
 scope: the numbers of the fields that are searched now. A question to one field changes it for a while.
 ranges: the `TextRanges` of a search for the best hits. I make them when they are needed.
+phraseMatches: from each phrase that a search for the best hits needed in full, to the scope and the `TextMatches`. When this search goes over to all the documents, the phrase is not searched again. It is nil when there is no such phrase.
 "
 Class {
 	#name : 'TextSearch',
@@ -20,7 +21,8 @@ Class {
 		'deadline',
 		'accumulator',
 		'scope',
-		'ranges'
+		'ranges',
+		'phraseMatches'
 	],
 	#category : 'FullTextSearch-Ranking',
 	#package : 'FullTextSearch',
@@ -246,6 +248,7 @@ TextSearch >> intersection: wanted without: unwanted [
 TextSearch >> matchesOf: aPhrase [
 	"Answer the documents with aPhrase in at least one of the fields."
 
+	phraseMatches ifNotNil: [ phraseMatches at: aPhrase ifPresent: [ :each | each key = scope ifTrue: [ ^ each value ] ] ].
 	^ self matchesOfPatterns: (self patternsOf: aPhrase)
 ]
 
@@ -385,10 +388,10 @@ TextSearch >> scorerOf: aPhrase [
 	| patterns readers |
 	patterns := self patternsOf: aPhrase.
 	(patterns allSatisfy: [ :some | some allSatisfy: [ :each | each slots size = 1 ] ]) ifFalse: [
-		^ self scorerOfMatches: (self matchesOfPatterns: patterns) ].
+		^ self scorerOfFound: aPhrase patterns: patterns ].
 	readers := OrderedCollection new.
 	scope with: patterns do: [ :index :some | self addReadersOf: some in: index to: readers ].
-	(readers isEmpty or: [ readers size > 16 ]) ifTrue: [ ^ self scorerOfMatches: (self matchesOfPatterns: patterns) ].
+	(readers isEmpty or: [ readers size > 16 ]) ifTrue: [ ^ self scorerOfFound: aPhrase patterns: patterns ].
 	^ (self scorerOfReaders: readers)
 		  isOptional: (patterns anySatisfy: [ :each | each isEmpty ]);
 		  yourself
@@ -411,6 +414,17 @@ TextSearch >> scorerOfAny: aCollection [
 	scorers ifEmpty: [ ^ self scorerOfMatches: TextMatches void ].
 	scorers size = 1 ifTrue: [ ^ scorers first ].
 	^ TextUnionScorer children: scorers ranges: self ranges
+]
+
+{ #category : 'best hits' }
+TextSearch >> scorerOfFound: aPhrase patterns: patterns [
+	"Search the phrase in full, and keep what it finds for matchesOf:."
+
+	| matches |
+	matches := self matchesOfPatterns: patterns.
+	phraseMatches ifNil: [ phraseMatches := IdentityDictionary new ].
+	phraseMatches at: aPhrase put: scope -> matches.
+	^ self scorerOfMatches: matches
 ]
 
 { #category : 'best hits' }

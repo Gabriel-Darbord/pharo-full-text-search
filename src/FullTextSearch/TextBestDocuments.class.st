@@ -55,21 +55,30 @@ TextBestDocuments >> add: aDocument score: aScore [
 
 { #category : 'adding' }
 TextBestDocuments >> addAll: aTextMatches [
-	"I am empty. When many are wanted, to sort all the documents takes less time than to put each at its place."
+	"I am empty. When many are wanted, to put each document at its place can take long, so I sort some of them at a time."
 
 	| found values order |
 	found := aTextMatches documents.
 	values := aTextMatches scores.
 	limit < 100 ifTrue: [ ^ found with: values do: [ :document :score | self add: document score: score ] ].
-	order := (1 to: found size) asArray sort: [ :one :other |
-			         | score otherScore |
-			         score := values at: one.
-			         otherScore := values at: other.
-			         score > otherScore or: [ score = otherScore and: [ one <= other ] ] ].
-	size := limit min: found size.
-	1 to: size do: [ :rank |
-			documents at: rank put: (found at: (order at: rank)).
-			scores at: rank put: (values at: (order at: rank)) ]
+	order := self orderOf: values.
+	size := order size.
+	order doWithIndex: [ :number :rank |
+			documents at: rank put: (found at: number).
+			scores at: rank put: (values at: number) ]
+]
+
+{ #category : 'private' }
+TextBestDocuments >> best: numbers of: values [
+	"Of two equal scores, the one with the lower number comes first."
+
+	| sorted |
+	sorted := numbers asArray sort: [ :one :other |
+			          | score otherScore |
+			          score := values at: one.
+			          otherScore := values at: other.
+			          score > otherScore or: [ score = otherScore and: [ one <= other ] ] ].
+	^ sorted first: (limit min: sorted size)
 ]
 
 { #category : 'testing' }
@@ -107,6 +116,22 @@ TextBestDocuments >> isFull [
 TextBestDocuments >> limit [
 
 	^ limit
+]
+
+{ #category : 'private' }
+TextBestDocuments >> orderOf: values [
+	"Answer the numbers of the highest scores, the best first. When twice as many wait as I keep, the worse half goes away, and from then on a score must be higher than the last one that is left. An equal one comes after it, for its number is higher."
+
+	| waiting threshold |
+	waiting := OrderedCollection new: limit * 2.
+	threshold := nil.
+	values doWithIndex: [ :score :number |
+			(threshold isNil or: [ score > threshold ]) ifTrue: [
+					waiting addLast: number.
+					waiting size = (limit * 2) ifTrue: [
+							waiting := (self best: waiting of: values) asOrderedCollection.
+							threshold := values at: waiting last ] ] ].
+	^ self best: waiting of: values
 ]
 
 { #category : 'printing' }
