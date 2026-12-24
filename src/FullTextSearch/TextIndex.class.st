@@ -9,11 +9,14 @@ index := TextIndex new
 	yourself.
 index addAll: { Set. Bag. Dictionary. OrderedCollection }.
 index size. ""4""
+(index search: 'name:dictionary') first object. ""Dictionary""
 ```
 
 Each object that I hold is a document. It has one text for each field, and a block reads the text from it. I keep the words of the texts and their places, not the texts.
 
 `add:` reads an object. Send it again when the object has changed. `remove:` forgets it. Both can come at any time, also while another process searches.
+
+`search:` takes a text that a person types, or a `TextQuery`. It answers a `TextAnswer`.
 
 An object is found again by `=`, as in a Set. There are other ways to hold the objects:
 
@@ -25,6 +28,9 @@ fields: the fields, in order.
 contents: a `TextFieldContent` for each field.
 documents: a `TextDocumentTable` with the objects or their keys.
 keyBlock, objectBlock: from an object to its key, and back.
+parser: the `TextQueryParser` that reads the questions. Change it to read wrong questions as plain words, or to ask for all the words.
+ranking: a `TextBM25`.
+timeLimit: how long a question can take, or nil.
 mutex: one process at a time changes me or searches in me. The texts are read outside of it.
 "
 Class {
@@ -36,7 +42,10 @@ Class {
 		'documents',
 		'keyBlock',
 		'objectBlock',
-		'mutex'
+		'mutex',
+		'parser',
+		'ranking',
+		'timeLimit'
 	],
 	#category : 'FullTextSearch-Index',
 	#package : 'FullTextSearch',
@@ -108,6 +117,26 @@ TextIndex >> addField: aField [
 			  aField ]
 ]
 
+{ #category : 'private' }
+TextIndex >> answer: aQuery to: matches limit: anInteger [
+	"In a weak index the garbage collector can take an object during the search."
+
+	| keys scores |
+	keys := matches documents collect: [ :each | documents at: each ] as: Array.
+	scores := matches scores.
+	(keys includes: nil) ifTrue: [
+			| kept |
+			kept := (1 to: keys size) select: [ :each | (keys at: each) isNotNil ].
+			keys := kept collect: [ :each | keys at: each ].
+			scores := kept collect: [ :each | scores at: each ] ].
+	^ TextAnswer
+		  index: self
+		  query: aQuery
+		  keys: keys
+		  scores: scores
+		  limit: anInteger
+]
+
 { #category : 'cleaning' }
 TextIndex >> compact [
 	"Give back the memory that the removed objects used, and what waits for the next ones. I do the first on my own when there are many. The two assignments follow each other, so that no process sees one without the other."
@@ -138,6 +167,17 @@ TextIndex >> do: aBlock [
 	keys := OrderedCollection new.
 	mutex critical: [ documents do: [ :each | keys add: each ] ].
 	keys do: [ :key | (objectBlock value: key) ifNotNil: [ :object | aBlock value: object ] ]
+]
+
+{ #category : 'private' }
+TextIndex >> explain: aQuery forKey: anObject [
+
+	^ mutex critical: [
+			  | number |
+			  number := documents numberOf: anObject.
+			  number = 0
+				  ifTrue: [ nil ]
+				  ifFalse: [ aQuery explain: number in: self newSearch ] ]
 ]
 
 { #category : 'fields' }
@@ -232,6 +272,9 @@ TextIndex >> initialize [
 	contents := #(  ).
 	documents := TextDocumentTable new.
 	keyBlock := objectBlock := [ :object | object ].
+	parser := TextQueryParser new.
+	ranking := TextBM25 new.
+	timeLimit := 10 seconds.
 	mutex := Mutex new
 ]
 
@@ -239,6 +282,38 @@ TextIndex >> initialize [
 TextIndex >> isEmpty [
 
 	^ self size = 0
+]
+
+{ #category : 'private' }
+TextIndex >> newSearch [
+	"The mutex is mine during the whole search."
+
+	self sweep.
+	^ (TextSearch
+		   fields: fields
+		   contents: contents
+		   documents: documents
+		   ranking: ranking)
+		  timeLimit: timeLimit;
+		  yourself
+]
+
+{ #category : 'private' }
+TextIndex >> objectOfKey: anObject [
+
+	^ objectBlock value: anObject
+]
+
+{ #category : 'configuring' }
+TextIndex >> parser [
+
+	^ parser
+]
+
+{ #category : 'configuring' }
+TextIndex >> parser: aParser [
+
+	parser := aParser
 ]
 
 { #category : 'printing' }
@@ -251,6 +326,26 @@ TextIndex >> printOn: aStream [
 		nextPutAll: ' objects, '.
 	fields do: [ :each | aStream nextPutAll: each name ] separatedBy: [ aStream nextPutAll: ', ' ].
 	aStream nextPut: $)
+]
+
+{ #category : 'private' }
+TextIndex >> queryOf: aQuestion [
+
+	^ aQuestion isString
+		  ifTrue: [ parser parse: aQuestion fields: (fields collect: [ :each | each name ]) ]
+		  ifFalse: [ aQuestion ]
+]
+
+{ #category : 'configuring' }
+TextIndex >> ranking [
+
+	^ ranking
+]
+
+{ #category : 'configuring' }
+TextIndex >> ranking: aRanking [
+
+	ranking := aRanking
 ]
 
 { #category : 'removing' }
@@ -296,6 +391,22 @@ TextIndex >> removeNumber: aNumber [
 	documents remove: aNumber
 ]
 
+{ #category : 'searching' }
+TextIndex >> search: aQuestion [
+	"aQuestion is a string or a TextQuery. Answer a TextAnswer, the best hits first."
+
+	^ self search: aQuestion limit: nil
+]
+
+{ #category : 'searching' }
+TextIndex >> search: aQuestion limit: anInteger [
+	"Show at most anInteger hits."
+
+	| query |
+	query := self queryOf: aQuestion.
+	^ mutex critical: [ self answer: query to: (query matchesIn: self newSearch) limit: anInteger ]
+]
+
 { #category : 'initialization' }
 TextIndex >> setDocuments: aTable [
 
@@ -323,6 +434,19 @@ TextIndex >> sweep [
 	"Forget the objects that nobody else kept."
 
 	[ documents sweep do: [ :number | contents do: [ :each | each remove: number ] ] ] valueUnpreemptively
+]
+
+{ #category : 'configuring' }
+TextIndex >> timeLimit [
+
+	^ timeLimit
+]
+
+{ #category : 'configuring' }
+TextIndex >> timeLimit: aDuration [
+	"After this time a question ends with a TextSearchTimeout. nil sets no limit."
+
+	timeLimit := aDuration
 ]
 
 { #category : 'private' }

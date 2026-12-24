@@ -231,17 +231,22 @@ TextAnalyzer >> rawWordIn: aString from: start to: stop [
 	^ aString copyFrom: start to: (stop min: start + maximumWordSize - 1)
 ]
 
-{ #category : 'private' }
+{ #category : 'analyzing' }
 TextAnalyzer >> rawWordsIn: aString do: aBlock [
-	"Evaluate aBlock with the start of each word of the text, its position, and what the steps made of it."
+	"Evaluate aBlock with the start of each word of the text, the word, its position, and what the steps made of it."
 
 	| string position |
 	string := aString asString.
 	position := 1.
 	breaker wordsIn: string do: [ :start :stop |
-			| analysis |
-			analysis := self analysisOf: (self rawWordIn: string from: start to: stop).
-			aBlock value: start value: position value: analysis value.
+			| raw analysis |
+			raw := self rawWordIn: string from: start to: stop.
+			analysis := self analysisOf: raw.
+			aBlock
+				value: start
+				value: raw
+				value: position
+				value: analysis value.
 			position := position + analysis key ]
 ]
 
@@ -292,9 +297,7 @@ TextAnalyzer >> wordsIn: aString [
 	"Answer an array of TextWord."
 
 	^ Array streamContents: [ :stream |
-			  self
-				  rawWordsIn: aString
-				  do: [ :start :position :words |
+			  self rawWordsIn: aString do: [ :start :raw :position :words |
 				  words do: [ :each | stream nextPut: (each movedBy: start - 1 position: position + each position) ] ] ]
 ]
 
@@ -304,5 +307,5 @@ TextAnalyzer >> wordsIn: aString do: aBlock [
 
 	self
 		rawWordsIn: aString
-		do: [ :start :position :words | words do: [ :each | aBlock value: each string value: position + each position ] ]
+		do: [ :start :raw :position :words | words do: [ :each | aBlock value: each string value: position + each position ] ]
 ]

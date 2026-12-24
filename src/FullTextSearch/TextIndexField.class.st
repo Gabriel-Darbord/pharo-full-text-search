@@ -64,8 +64,8 @@ TextIndexField >> setName: aSymbol reader: aBlock weight: aNumber analyzer: anAn
 
 	name := aSymbol asSymbol.
 	reader := aBlock.
-	weight := aNumber.
-	analyzer := anAnalyzer
+	analyzer := anAnalyzer.
+	self weight: aNumber
 ]
 
 { #category : 'reading' }
@@ -84,6 +84,7 @@ TextIndexField >> weight [
 { #category : 'accessing' }
 TextIndexField >> weight: aNumber [
 
+	aNumber >= 0 ifFalse: [ TextIndexError signal: 'The weight of a field is at least 0' ].
 	weight := aNumber
 ]
 
