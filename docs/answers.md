@@ -41,7 +41,9 @@ A page after the last one is empty.
 - `excerpt` answers a short piece of the text around these places.
 
 The index does not keep the texts, so `places` and `excerpt` read the text of
-the object again.
+the object again. When the places take longer than the time limit of the
+index, both end with a `TextSearchTimeout`, as
+[a search does](questions.md#questions-of-strangers).
 
 ```smalltalk
 | index hit place |

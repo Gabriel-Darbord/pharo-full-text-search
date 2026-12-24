@@ -76,6 +76,17 @@ TextSearchPresenterTest >> testSearch [
 ]
 
 { #category : 'tests' }
+TextSearchPresenterTest >> testSlowText [
+	"A text that takes too long is no error in a window."
+
+	| index hit |
+	index := self index.
+	hit := (index search: 'old') first.
+	index timeLimit: 0 seconds.
+	self assert: (hit inspectionText: SpPresenter new) text asString equals: 'The question took too long'
+]
+
+{ #category : 'tests' }
 TextSearchPresenterTest >> testWrongQuestion [
 
 	| presenter |

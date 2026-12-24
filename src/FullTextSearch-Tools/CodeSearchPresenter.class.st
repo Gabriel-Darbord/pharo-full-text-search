@@ -41,7 +41,7 @@ CodeSearchPresenter >> addColumnsTo: aTable [
 			((SpStringTableColumn title: 'Package' evaluated: [ :hit | hit object ifNil: [ '' ] ifNotNil: [ :item | item packageName ] ])
 				 width: 160;
 				 yourself);
-		addColumn: (SpStringTableColumn title: 'Text' evaluated: [ :hit | hit excerpt asString ])
+		addColumn: (SpStringTableColumn title: 'Text' evaluated: [ :hit | (hit shownTextOfSize: 160) asString ])
 ]
 
 { #category : 'actions' }

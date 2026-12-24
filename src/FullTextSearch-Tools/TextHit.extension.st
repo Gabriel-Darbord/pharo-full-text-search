@@ -17,7 +17,16 @@ TextHit >> inspectionText: aBuilder [
 
 	<inspectorPresentationOrder: 0 title: 'Text'>
 	^ aBuilder newText
-		  text: (self excerptOfSize: 5000) asText;
+		  text: (self shownTextOfSize: 5000);
 		  beNotEditable;
 		  yourself
+]
+
+{ #category : '*FullTextSearch-Tools' }
+TextHit >> shownTextOfSize: anInteger [
+	"Answer the excerpt for a window. When it takes too long, say so in its place, as an error would open another window."
+
+	^ [ (self excerptOfSize: anInteger) asText ]
+		  on: TextSearchTimeout
+		  do: [ :error | error messageText asText ]
 ]

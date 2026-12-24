@@ -8,9 +8,12 @@ reading := TextReading of: 'Old fonts, new fonts.' fields: index fields query: (
 (reading places collect: [ :place | place start ]). ""#(5 16)""
 ```
 
+A question can ask for words that are everywhere in a long text. `timeLimit:` says how long I look for its places, then I signal a `TextSearchTimeout`. The time to read the text itself does not count, as it does not depend on the question.
+
 texts: the text of each field.
 words: the `TextWord`s of each text.
 places: a `TextPlace` for each word and phrase that was found.
+timeLimit: how long the search for the places can take, or nil.
 "
 Class {
 	#name : 'TextReading',
@@ -21,7 +24,8 @@ Class {
 		'texts',
 		'words',
 		'places',
-		'search'
+		'search',
+		'timeLimit'
 	],
 	#category : 'FullTextSearch-Answer',
 	#package : 'FullTextSearch',
@@ -77,28 +81,27 @@ TextReading >> excerptOfSize: anInteger [
 
 { #category : 'private' }
 TextReading >> findPlaces [
-	"A place is there once for each phrase, also when two patterns of the phrase find it."
+	"A place is there once for each phrase, also when two patterns of the phrase find it, or when the question has the phrase twice."
 
-	| found limits phrases |
+	| found limits numbers searched |
 	found := (1 to: fields size) collect: [ :each | Set new ].
 	limits := words collect: [ :each | self limitsOf: each ].
-	phrases := OrderedCollection new.
+	numbers := OrderedDictionary new.
+	searched := Set new.
+	search timeLimit: timeLimit.
 	query phrasesIn: search do: [ :phrase |
-			phrases add: phrase.
-			search placesOfPhrase: phrase do: [ :index :first :last |
-					(found at: index) add: {
-							((limits at: index) at: first) first.
-							((limits at: index) at: last) last.
-							phrases size } ] ].
-	^ Array streamContents: [ :stream |
-			  found doWithIndex: [ :some :index |
-					  (some asArray sort: [ :one :other | self is: one before: other ]) do: [ :each |
-							  stream nextPut: (TextPlace
-									   field: (fields at: index) name
-									   start: each first
-									   stop: each second
-									   string: ((texts at: index) copyFrom: each first to: each second)
-									   query: (phrases at: each third)) ] ] ]
+			| number part |
+			number := numbers at: phrase ifAbsentPut: [ numbers size + 1 ].
+			part := number -> search scope asArray.
+			(searched includes: part) ifFalse: [
+					searched add: part.
+					search placesOfPhrase: phrase do: [ :index :first :last |
+							search checkTime.
+							(found at: index) add: {
+									((limits at: index) at: first) first.
+									((limits at: index) at: last) last.
+									number } ] ] ].
+	^ self placesFrom: found phrases: numbers keys
 ]
 
 { #category : 'private' }
@@ -136,6 +139,26 @@ TextReading >> places [
 	^ places ifNil: [ places := self findPlaces ]
 ]
 
+{ #category : 'private' }
+TextReading >> placesFrom: found phrases: phrases [
+	"Answer an array of TextPlace, in the order of the fields and of the texts. found has a set for each field, with the start, the stop and the number of the phrase of each place."
+
+	^ Array streamContents: [ :stream |
+			  found doWithIndex: [ :some :index |
+					  | sorted |
+					  sorted := some asArray sort: [ :one :other |
+							            search checkTime.
+							            self is: one before: other ].
+					  sorted do: [ :each |
+							  search checkTime.
+							  stream nextPut: (TextPlace
+									   field: (fields at: index) name
+									   start: each first
+									   stop: each second
+									   string: ((texts at: index) copyFrom: each first to: each second)
+									   query: (phrases at: each third)) ] ] ]
+]
+
 { #category : 'initialization' }
 TextReading >> setObject: anObject fields: aCollection query: aQuery [
 
@@ -153,4 +176,11 @@ TextReading >> setObject: anObject fields: aCollection query: aQuery [
 		          contents: (words collect: [ :each | self contentOf: each ] as: Array)
 		          documents: documents
 		          ranking: TextBM25 new
+]
+
+{ #category : 'accessing' }
+TextReading >> timeLimit: aDuration [
+	"nil sets no limit."
+
+	timeLimit := aDuration
 ]

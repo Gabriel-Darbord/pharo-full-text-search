@@ -68,23 +68,26 @@ TextExcerpt >> asText [
 
 { #category : 'private' }
 TextExcerpt >> bestOf: places size: anInteger [
-	"Answer the places that go together in a piece of the text, with the most different words of the question, then with the most places."
+	"Answer the places that go together in a piece of the text, with the most different words of the question, then with the most places. A text can have very many places, so I go through them once: when the first place moves on, the last one never goes back."
 
-	| best bestValue |
-	best := #(  ).
+	| counts last best bestValue |
+	counts := IdentityDictionary new.
+	last := 0.
+	best := 1 to: 0.
 	bestValue := 0 -> 0.
-	1 to: places size do: [ :first |
-			| last queries value |
-			last := first.
-			queries := IdentitySet with: (places at: first) query.
-			[ last < places size and: [ (places at: last + 1) stop - (places at: first) start < anInteger ] ] whileTrue: [
+	places doWithIndex: [ :place :first |
+			| value |
+			[ last < first or: [ last < places size and: [ (places at: last + 1) stop - place start < anInteger ] ] ] whileTrue: [
 					last := last + 1.
-					queries add: (places at: last) query ].
-			value := queries size -> (last - first + 1).
+					counts at: (places at: last) query update: [ :count | count + 1 ] initial: [ 1 ] ].
+			value := counts size -> (last - first + 1).
 			(value key > bestValue key or: [ value key = bestValue key and: [ value value > bestValue value ] ]) ifTrue: [
 					bestValue := value.
-					best := places copyFrom: first to: last ] ].
-	^ best
+					best := first to: last ].
+			(counts at: place query) = 1
+				ifTrue: [ counts removeKey: place query ]
+				ifFalse: [ counts at: place query update: [ :count | count - 1 ] initial: [ 0 ] ] ].
+	^ places copyFrom: best first to: best last
 ]
 
 { #category : 'enumerating' }

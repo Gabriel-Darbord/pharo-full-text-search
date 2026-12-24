@@ -4,7 +4,7 @@ I answer one question. I read the postings of its words, and compute the scores.
 An index makes one of me for each question, and nobody else reads or changes the index while I work. `TextReading` makes one that knows a single document.
 
 fields, contents, documents, ranking: those of the index.
-deadline: the millisecond at which I give up, or nil.
+deadline: the millisecond at which I give up, or nil. All that depends on the question looks at it with `checkTime`.
 accumulator: a `TextAccumulator` that my questions use in turn.
 scope: the numbers of the fields that are searched now. A question to one field changes it for a while.
 "
@@ -193,18 +193,17 @@ TextSearch >> matchesOf: aPhrase [
 
 { #category : 'private' }
 TextSearch >> placesOf: choices among: numbers [
-	"Answer the places of the choices in each document of numbers."
+	"Answer the places of the choices in each document of numbers. A document can have thousands of the choices, so their places are put together once, at the end."
 
 	| found |
-	found := Array new: numbers size withAll: #(  ).
-	choices do: [ :choice |
-			self readPlacesOf: choice key among: numbers do: [ :index :places |
-					| known |
-					known := found at: index.
-					found at: index put: (known isEmpty
-							 ifTrue: [ places ]
-							 ifFalse: [ (known , places) asSet asArray sort ]) ] ].
-	^ found
+	choices size = 1 ifTrue: [ ^ self placesOfChoice: choices first among: numbers ].
+	found := (1 to: numbers size) collect: [ :each | OrderedCollection new ].
+	choices do: [ :choice | self readPlacesOf: choice key among: numbers do: [ :index :places | (found at: index) add: places ] ].
+	^ found collect: [ :some |
+			  self checkTime.
+			  some size = 1
+				  ifTrue: [ some first ]
+				  ifFalse: [ (some flatCollect: [ :places | places ] as: Set) asArray sort ] ]
 ]
 
 { #category : 'private' }
@@ -227,6 +226,15 @@ TextSearch >> placesOf: aPattern in: aContent do: aBlock [
 			numbers := kept collect: [ :index | numbers at: index ].
 			starts := kept collect: [ :index | starts at: index ] ].
 	numbers with: starts do: aBlock
+]
+
+{ #category : 'private' }
+TextSearch >> placesOfChoice: aChoice among: numbers [
+
+	| found |
+	found := Array new: numbers size withAll: #(  ).
+	self readPlacesOf: aChoice key among: numbers do: [ :index :places | found at: index put: places ].
+	^ found
 ]
 
 { #category : 'searching' }
@@ -269,6 +277,13 @@ TextSearch >> readPlacesOf: aPostings among: numbers do: aBlock [
 					index \\ 1000 = 0 ifTrue: [ self checkTime ] ].
 			(index <= numbers size and: [ (numbers at: index) = reader document ]) ifTrue: [ aBlock value: index value: reader places ] ].
 	self checkTime
+]
+
+{ #category : 'accessing' }
+TextSearch >> scope [
+	"Answer the numbers of the fields that are searched now."
+
+	^ scope
 ]
 
 { #category : 'initialization' }

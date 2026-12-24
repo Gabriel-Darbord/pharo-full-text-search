@@ -88,6 +88,10 @@ A question on a web page can come from anyone, so its cost has limits:
   `maximumDepth:` change these limits.
 - a search that takes too long ends with a `TextSearchTimeout`. `timeLimit:` of
   the index changes how long this is, and nil removes the limit.
+- the same limit holds for `places` and `excerpt` of a hit, each time they look
+  for the places. So a page that shows excerpts must expect a
+  `TextSearchTimeout` there too. Reading the text of the object is not part of
+  this time, as it does not depend on the question.
 
 ```smalltalk
 | index |

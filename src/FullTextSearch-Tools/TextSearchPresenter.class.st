@@ -32,7 +32,7 @@ TextSearchPresenter >> addColumnsTo: aTable [
 
 	aTable
 		addColumn: (SpStringTableColumn title: 'Object' evaluated: [ :hit | hit object printString ]);
-		addColumn: (SpStringTableColumn title: 'Text' evaluated: [ :hit | hit excerpt asString ]);
+		addColumn: (SpStringTableColumn title: 'Text' evaluated: [ :hit | (hit shownTextOfSize: 160) asString ]);
 		addColumn: ((SpStringTableColumn title: 'Score' evaluated: [ :hit | hit score printShowingDecimalPlaces: 3 ])
 				 width: 70;
 				 yourself)
@@ -146,7 +146,7 @@ TextSearchPresenter >> setModelBeforeInitialization: aSearcher [
 TextSearchPresenter >> show: aHit [
 	"aHit can be nil."
 
-	hitText text: (aHit ifNil: [ '' ] ifNotNil: [ (aHit excerptOfSize: 5000) asText ])
+	hitText text: (aHit ifNil: [ '' ] ifNotNil: [ aHit shownTextOfSize: 5000 ])
 ]
 
 { #category : 'actions' }

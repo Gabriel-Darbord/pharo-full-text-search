@@ -13,6 +13,8 @@ hit places first string. ""'fonts'""
 
 `places` and `excerpt` read the text of the object again, as the index does not keep it. When the text has changed since then, they show what it is now.
 
+They end with a `TextSearchTimeout` when the places take longer than the `timeLimit` of the index.
+
 `explain` says how the score came to be, with what the index knows now.
 
 reading: the text and its words, once somebody asked for them.
@@ -118,7 +120,11 @@ TextHit >> printOn: aStream [
 TextHit >> reading [
 	"Answer nil when the object is gone."
 
-	^ reading ifNil: [ reading := self object ifNotNil: [ :object | TextReading of: object fields: index fields query: query ] ]
+	^ reading ifNil: [
+			  reading := self object ifNotNil: [ :object |
+					             (TextReading of: object fields: index fields query: query)
+						             timeLimit: index timeLimit;
+						             yourself ] ]
 ]
 
 { #category : 'accessing' }

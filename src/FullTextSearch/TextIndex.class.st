@@ -540,7 +540,7 @@ TextIndex >> timeLimit [
 
 { #category : 'configuring' }
 TextIndex >> timeLimit: aDuration [
-	"After this time a question ends with a TextSearchTimeout. nil sets no limit."
+	"After this time a question ends with a TextSearchTimeout, and so do the places and the excerpt of a hit. nil sets no limit."
 
 	timeLimit := aDuration
 ]
