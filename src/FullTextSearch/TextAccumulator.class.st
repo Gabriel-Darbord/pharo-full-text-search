@@ -9,15 +9,21 @@ matches := accumulator takeMatches.
 matches documents -> matches scores. ""#(2 7)->#(0.5 2.5)""
 ```
 
+I am sent a message for each document of each word of a question, so I am written to be fast.
+
 values: the sum of each document, or nil.
-documents: those that have one, in the order in which they came.
+documents: those that have one, in the order in which they came. It is longer than there are documents.
+size: how many documents there are.
+isInOrder: true as long as each document that came was higher than the one before it.
 "
 Class {
 	#name : 'TextAccumulator',
 	#superclass : 'Object',
 	#instVars : [
 		'values',
-		'documents'
+		'documents',
+		'size',
+		'isInOrder'
 	],
 	#category : 'FullTextSearch-Ranking',
 	#package : 'FullTextSearch',
@@ -35,52 +41,52 @@ TextAccumulator class >> new: anInteger [
 TextAccumulator >> add: aNumber at: aDocument [
 
 	| old |
-	(old := values at: aDocument)
-		ifNil: [
-				documents addLast: aDocument.
-				values at: aDocument put: aNumber ]
-		ifNotNil: [ values at: aDocument put: old + aNumber ]
-]
-
-{ #category : 'private' }
-TextAccumulator >> isInOrder: aCollection [
-
-	| last |
-	last := 0.
-	aCollection do: [ :each |
-			each < last ifTrue: [ ^ false ].
-			last := each ].
-	^ true
+	old := values at: aDocument.
+	old ifNotNil: [
+			values at: aDocument put: old + aNumber.
+			^ self ].
+	values at: aDocument put: aNumber.
+	size = documents size ifTrue: [ documents := documents grownBy: size + 16 ].
+	(size > 0 and: [ aDocument < (documents at: size) ]) ifTrue: [ isInOrder := false ].
+	size := size + 1.
+	documents at: size put: aDocument
 ]
 
 { #category : 'initialization' }
 TextAccumulator >> setSize: anInteger [
 
 	values := Array new: anInteger.
-	documents := OrderedCollection new
+	documents := Array new: 16.
+	size := 0.
+	isInOrder := true
 ]
 
 { #category : 'private' }
 TextAccumulator >> sortedDocuments [
 	"The documents of one word are in their order already. When there are many others, to look at all the values takes less time than to sort."
 
-	(self isInOrder: documents) ifTrue: [ ^ documents asArray ].
-	documents size * 16 < values size ifTrue: [ ^ documents asArray sort ].
-	^ Array
-		  new: documents size
-		  streamContents: [ :stream | values doWithIndex: [ :value :document | value ifNotNil: [ stream nextPut: document ] ] ]
+	| sorted |
+	sorted := documents first: size.
+	isInOrder ifTrue: [ ^ sorted ].
+	size * 16 < values size ifTrue: [ ^ sorted sort ].
+	size := 0.
+	1 to: values size do: [ :document | (values at: document) ifNotNil: [ sorted at: (size := size + 1) put: document ] ].
+	^ sorted
 ]
 
 { #category : 'accessing' }
 TextAccumulator >> takeMatches [
 	"Answer the documents with their sums, and forget them."
 
-	| found |
+	| found sums |
 	found := self sortedDocuments.
-	documents := OrderedCollection new.
-	^ TextMatches documents: found scores: (found collect: [ :each |
-				   | value |
-				   value := values at: each.
-				   values at: each put: nil.
-				   value ])
+	sums := Array new: found size.
+	1 to: found size do: [ :index |
+			| document |
+			document := found at: index.
+			sums at: index put: (values at: document).
+			values at: document put: nil ].
+	size := 0.
+	isInOrder := true.
+	^ TextMatches documents: found scores: sums
 ]

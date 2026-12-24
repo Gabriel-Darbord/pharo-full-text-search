@@ -123,10 +123,15 @@ TextIndex >> addField: aField [
 TextIndex >> answer: aQuery to: matches limit: anInteger [
 	"In a weak index the garbage collector can take an object during the search."
 
-	| keys scores |
-	keys := matches documents collect: [ :each | documents at: each ] as: Array.
+	| keys scores isWhole |
+	isWhole := true.
+	keys := matches documents collect: [ :each |
+			        | key |
+			        key := documents at: each.
+			        key ifNil: [ isWhole := false ].
+			        key ].
 	scores := matches scores.
-	(keys includes: nil) ifTrue: [
+	isWhole ifFalse: [
 			| kept |
 			kept := (1 to: keys size) select: [ :each | (keys at: each) isNotNil ].
 			keys := kept collect: [ :each | keys at: each ].
@@ -426,16 +431,7 @@ TextIndex >> remove: anObject [
 { #category : 'removing' }
 TextIndex >> remove: anObject ifAbsent: aBlock [
 
-	| key isHere |
-	key := keyBlock value: anObject.
-	isHere := mutex critical: [
-			          | number |
-			          number := documents numberOf: key.
-			          number = 0 ifFalse: [
-					          [ self removeNumber: number ] valueUnpreemptively.
-					          self compactIfNeeded ].
-			          number > 0 ].
-	^ isHere
+	^ (self removeKey: (keyBlock value: anObject))
 		  ifTrue: [ anObject ]
 		  ifFalse: [ aBlock value ]
 ]
@@ -451,6 +447,19 @@ TextIndex >> removeAll [
 				         yourself.
 			contents := empty.
 			documents := table ]
+]
+
+{ #category : 'removing' }
+TextIndex >> removeKey: aKey [
+	"Forget the object with that key, also when the object is gone. Without keyOf:objectOf: an object is its own key. Tell whether it was here."
+
+	^ mutex critical: [
+			  | number |
+			  number := documents numberOf: aKey.
+			  number = 0 ifFalse: [
+					  [ self removeNumber: number ] valueUnpreemptively.
+					  self compactIfNeeded ].
+			  number > 0 ]
 ]
 
 { #category : 'private' }
