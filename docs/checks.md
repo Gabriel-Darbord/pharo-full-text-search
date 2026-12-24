@@ -107,8 +107,9 @@ each stage it shows the time, the memory that was allocated, and the time in the
 garbage collector.
 
 `reportLeftOut` shows how many blocks and scores a search for the best 10 hits
-leaves out, and how many of its answers are wrong, which must be 0. These
-numbers are the same on each machine.
+leaves out, how many of its answers are wrong, which must be 0, and how much
+memory the blocks take. The numbers for `randomTexts` and `evenTexts` are the
+same on each machine. The methods are not the same in each image.
 
 The other numbers depend on the machine, so no check has a limit for them.
 

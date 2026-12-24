@@ -114,7 +114,8 @@ search scorer scoreCount < search scorer allScoreCount. "true"
 
 - **Memory.** The blocks of a word are made when a question needs them for the
   first time. This question takes about as long as `search:`. The blocks stay in
-  memory. `TextSpeed` [measures](checks.md#speed) them. Rare words have none.
+  memory, and take much less than the index itself. `TextSpeed reportLeftOut`
+  [measures](checks.md#speed) them. Rare words have none.
 - **Files.** The blocks are not in the file of an index. So the format has not
   changed, and older files can be opened.
 - **Changes.** A new object changes only the last block of each of its words.

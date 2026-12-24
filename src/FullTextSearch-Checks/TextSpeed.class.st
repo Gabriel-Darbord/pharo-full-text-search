@@ -206,14 +206,17 @@ TextSpeed >> report [
 
 { #category : 'measuring' }
 TextSpeed >> reportLeftOut [
-	"Answer how much work a search for the best 10 hits leaves out, for each group of questions, and how many of its answers are not the first 10 of a search in all the documents. This does not depend on the machine."
+	"Answer how much work a search for the best 10 hits leaves out, for each group of questions, and how many of its answers are not the first 10 of a search in all the documents. At the end is the memory of the blocks that all these questions needed. This does not depend on the machine."
 
 	self readTexts.
 	^ String streamContents: [ :stream |
 			  questions do: [ :group |
 					  stream << name << ', ' << group key.
 					  self reportLeftOutOf: group value on: stream.
-					  stream cr ] ]
+					  stream cr ].
+			  stream << ('{1}, blocks: {2} bytes' format: {
+					   name.
+					   index contents first blocksByteCount }) ]
 ]
 
 { #category : 'private' }
