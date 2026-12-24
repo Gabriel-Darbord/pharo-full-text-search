@@ -1,0 +1,50 @@
+name: Changes
+
+# Tells whether the tests and the checks read what a change touches, for the
+# workflows that call it, so that the lists are written once.
+on:
+  workflow_call:
+    outputs:
+      tests:
+        description: Whether the tests read any path the change touches.
+        value: ${{ jobs.changes.outputs.tests }}
+      checks:
+        description: Whether the checks read any path the change touches.
+        value: ${{ jobs.changes.outputs.checks }}
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    name: Changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tests: ${{ steps.changes.outputs.tests }}
+      checks: ${{ steps.changes.outputs.checks }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      # Each list holds the paths that are not read. The README and docs/ are
+      # only in the second one: FullTextSearchExamplesTest runs their examples.
+      # A run with no base to compare with (a new branch) runs everything.
+      # --no-renames lists both sides of a move.
+      - name: Tell what reads the changed files
+        id: changes
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          UNTESTED: '^(CHANGELOG\.md|LICENSE|\.gitignore|\.github/dependabot\.yml|\.smalltalk-.*\.ston|checks/.*)$'
+          UNCHECKED: '^(CHANGELOG\.md|LICENSE|\.gitignore|\.github/dependabot\.yml|\.smalltalk\.ston|README\.md|docs/.*)$'
+        run: |
+          if ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            printf 'tests=true\nchecks=true\n' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed=$(git diff --no-renames --name-only "$BASE" "$GITHUB_SHA")
+          tells() {
+            if [ -n "$(grep -vE "$1" <<< "$changed")" ]; then echo true; else echo false; fi
+          }
+          printf 'tests=%s\nchecks=%s\n' "$(tells "$UNTESTED")" "$(tells "$UNCHECKED")" >> "$GITHUB_OUTPUT"

@@ -1,0 +1,58 @@
+name: Checks
+
+# Runs the package FullTextSearch-Checks on some versions of Pharo, and then the
+# programs in checks/ that compare the results. docs/checks.md describes them.
+on:
+  workflow_call:
+    inputs:
+      smalltalk:
+        description: The versions of Pharo, as a JSON array.
+        required: true
+        type: string
+      download:
+        description: What checks/download.py downloads.
+        required: true
+        type: string
+      config:
+        description: The configuration of smalltalkCI, which names the test classes.
+        required: true
+        type: string
+      compare:
+        description: The commands that compare the results, one on each line.
+        required: true
+        type: string
+      optional:
+        description: Whether a failure fails nothing else.
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: ${{ matrix.smalltalk }}
+    runs-on: ubuntu-latest
+    continue-on-error: ${{ inputs.optional }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        smalltalk: ${{ fromJSON(inputs.smalltalk) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - run: python -m pip install -r checks/requirements.txt
+      - run: python checks/download.py ${{ inputs.download }}
+      - uses: hpi-swa/setup-smalltalkCI@bd371622e26479466c994aa017a562df71b26957 # 1.6.4
+        with:
+          smalltalk-image: ${{ matrix.smalltalk }}
+      - run: smalltalkci -s ${{ matrix.smalltalk }} ${{ inputs.config }}
+        shell: bash
+        timeout-minutes: 80
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Compare the results
+        run: ${{ inputs.compare }}
