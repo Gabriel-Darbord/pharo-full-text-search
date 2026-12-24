@@ -70,12 +70,35 @@ The collection does not name a licence. So it is not in this repository, and
 
 ## Speed
 
-With the group `Checks`, evaluate `TextSpeed imageMethods report` and
-`TextSpeed randomTexts report`. This measures the time to build an index of the
-classes and methods of the image, and of random texts, with the memory, the
-file, and the time of questions. Then `python checks/speed.py methods random`
-does the same with Tantivy. The numbers depend on the machine, so no check has a
-limit for them.
+With the group `Checks`, evaluate these lines:
+
+```smalltalk no example
+TextSpeed imageMethods report.
+TextSpeed randomTexts report.
+TextSpeed evenTexts report
+```
+
+Each one builds an index and answers a report: the time to build, how many
+bytes this allocated, the memory, the file, and the time of each group of
+questions. A group has a median, and the time that 95 of 100 questions stay
+under. Then `python checks/speed.py even methods random` does the same with
+Tantivy, with the same texts and questions.
+
+| Texts | What they are |
+| --- | --- |
+| `imageMethods` | the source of each method in the image |
+| `randomTexts` | 100,000 texts of up to 200 words. A few words are in most of them, as in a language |
+| `evenTexts` | 100,000 texts that are all as long and as good as each other. No text can be left out early |
+
+The group `common` asks for the words that are in the most texts.
+
+`reportStages` in the place of `report` shows where the time of a question goes:
+the words of the question, the postings, the scores, the keys, the order, the
+excerpts, and the way from a key on the keyboard to the rows of the window. For
+each stage it shows the time, the memory that was allocated, and the time in the
+garbage collector.
+
+The numbers depend on the machine, so no check has a limit for them.
 
 ## On GitHub
 

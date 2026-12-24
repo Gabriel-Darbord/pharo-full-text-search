@@ -96,3 +96,15 @@ answer := index search: 'fonts'.
 
 They ask the index for each object. This takes time when an object is a file or
 a record that must be read.
+
+## What needs all the documents that were found
+
+| Message | What it needs |
+| --- | --- |
+| `total`, `page:size:`, `at:` for any rank | all of them, with their scores |
+| `countsBy:`, `where:`, `sortedBy:` | all of them, with their objects |
+| `do:`, `first`, `size`, `isEmpty` after `search:limit:` | the first ones only |
+| `excerpt`, `places`, `explain` of a hit | the hit only |
+
+`search:` makes all of these possible, so it gives a score to each document that
+it finds.

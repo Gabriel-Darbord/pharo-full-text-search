@@ -3,10 +3,14 @@ I measure how long an index takes to read many texts and to answer questions, an
 
 ```smalltalk
 TextSpeed imageMethods report.
-TextSpeed randomTexts report
+TextSpeed randomTexts report.
+TextSpeed evenTexts report
 ```
 
-The numbers depend on the machine, so no check reads them.
+`report` shows for each group of questions the median and the time under which 95 of 100 questions are. `reportStages` shows where the time of a question goes. The numbers depend on the machine, so no check reads them.
+
+questions: associations from the name of a group to its questions. To the groups that I am given, I add `common`, with the most common words of the index.
+index: the index of the texts. Their numbers are its keys.
 "
 Class {
 	#name : 'TextSpeed',
@@ -15,12 +19,33 @@ Class {
 		'name',
 		'texts',
 		'questions',
-		'analyzer'
+		'analyzer',
+		'index'
 	],
 	#category : 'FullTextSearch-Checks-Support',
 	#package : 'FullTextSearch-Checks',
 	#tag : 'Support'
 }
+
+{ #category : 'instance creation' }
+TextSpeed class >> evenTexts [
+	"100,000 texts in which nothing can be left out: all are as long as the others, each has one of eight words three times, and a question asks for four of these. Each part of the index then looks as if a text with all four words could be there."
+
+	| words random |
+	words := #( 'alder' 'ash' 'beech' 'birch' 'elm' 'fir' 'oak' 'pine' ).
+	random := Random seed: 1.
+	^ self
+		  named: 'even'
+		  texts: ((1 to: 100000) collect: [ :each |
+					   | word |
+					   word := words atRandom: random.
+					   ' ' join: ((1 to: 20) collect: [ :place |
+								    place \\ 7 = 1
+									    ifTrue: [ word ]
+									    ifFalse: [ 'leaf' ] ]) ])
+		  questions: { ('four words' -> ((1 to: 300) collect: [ :each | ' ' join: ((words copy shuffleBy: random) first: 4) ])) }
+		  analyzer: TextAnalyzer plain
+]
 
 { #category : 'instance creation' }
 TextSpeed class >> imageMethods [
@@ -34,14 +59,14 @@ TextSpeed class >> imageMethods [
 	^ self
 		  named: 'methods'
 		  texts: sources
-		  questions: ((1 to: 1000) collect: [ :each |
-					   | strings |
-					   strings := (TextAnalyzer plain stringsIn: (sources atRandom: random)) select: [ :word |
-						              word allSatisfy: [ :letter | letter between: $a and: $z ] ].
-					   strings := strings copyWith: 'self'.
-					   ' ' join: {
-							   (strings atRandom: random).
-							   (strings atRandom: random) } ])
+		  questions: { ('two words' -> ((1 to: 1000) collect: [ :each |
+					    | strings |
+					    strings := (TextAnalyzer plain stringsIn: (sources atRandom: random)) select: [ :word |
+						               word allSatisfy: [ :letter | letter between: $a and: $z ] ].
+					    strings := strings copyWith: 'self'.
+					    ' ' join: {
+							    (strings atRandom: random).
+							    (strings atRandom: random) } ])) }
 		  analyzer: TextAnalyzer code
 ]
 
@@ -57,27 +82,97 @@ TextSpeed class >> named: aString texts: aCollection questions: anotherCollectio
 
 { #category : 'instance creation' }
 TextSpeed class >> randomTexts [
-	"100,000 texts of 0 to 200 words."
+	"100,000 texts of 0 to 200 words. A few words are in most of the texts, as in a language."
 
-	| words |
+	| words random |
 	words := TextRandomWords seed: 1 size: 50000.
+	random := words random.
 	^ self
 		  named: 'random'
 		  texts: ((1 to: 100000) collect: [ :each | words textOfAtMost: 200 ])
-		  questions: ((1 to: 1000) collect: [ :each | words text: 2 ])
+		  questions: {
+				  ('two words' -> ((1 to: 1000) collect: [ :each | words text: 2 ])).
+				  ('mixed' -> ((1 to: 300) collect: [ :each |
+						    ' ' join: {
+								    (words words at: (random nextInteger: 50)).
+								    (words words at: 1000 + (random nextInteger: 49000)) } ])) }
 		  analyzer: TextAnalyzer plain
+]
+
+{ #category : 'private' }
+TextSpeed >> addCommonQuestions [
+	"From 1 to 3 of the 50 words that are in the most texts."
+
+	| words random |
+	(questions anySatisfy: [ :each | each key = 'common' ]) ifTrue: [ ^ self ].
+	words := index wordCounts collect: [ :each | each first ].
+	words := words select: [ :word | word allSatisfy: [ :letter | letter between: $a and: $z ] ].
+	words := words first: (50 min: words size).
+	random := Random seed: 1.
+	questions := questions copyWith: 'common'
+		             ->
+		             ((1 to: 300) collect: [ :each |
+			              ' ' join: ((1 to: (random nextInteger: 3)) collect: [ :place | words atRandom: random ]) ])
+]
+
+{ #category : 'private' }
+TextSpeed >> analyze: aQuery [
+	"Do what the search does later, and answer aQuery."
+
+	self patternsOf: aQuery.
+	^ aQuery
+]
+
+{ #category : 'accessing' }
+TextSpeed >> index [
+
+	^ index
+]
+
+{ #category : 'private' }
+TextSpeed >> newIndex [
+
+	^ TextIndex new
+		  field: #text of: [ :number | texts at: number ] analyzer: analyzer;
+		  yourself
+]
+
+{ #category : 'private' }
+TextSpeed >> part: aNumber of: numbers [
+	"Answer the number that this part of the numbers does not go over."
+
+	^ numbers asArray sorted at: (aNumber * numbers size) ceiling
+]
+
+{ #category : 'private' }
+TextSpeed >> patternsOf: aQuery [
+	"The index has one field."
+
+	| patterns |
+	patterns := OrderedCollection new.
+	aQuery phrasesIn: nil do: [ :phrase | patterns addAll: (phrase patternsFor: analyzer) ].
+	^ patterns
+]
+
+{ #category : 'private' }
+TextSpeed >> readPostingsOf: aQuery in: aSearch [
+
+	| terms |
+	terms := index contents first terms.
+	(self patternsOf: aQuery) do: [ :pattern |
+			pattern slots do: [ :slot |
+				slot do: [ :term |
+					term postingsIn: terms for: aSearch do: [ :postings :factor | postings documentsDo: [ :document :count |  ] ] ] ] ]
 ]
 
 { #category : 'measuring' }
 TextSpeed >> report [
 	"Answer a line for each measure. The memory of the index is what it needs besides the texts."
 
-	| before index file |
-	self writeTexts.
+	| before file |
+	index := nil.
 	before := self usedMemory.
-	index := TextIndex new
-		         field: #text of: [ :number | texts at: number ] analyzer: analyzer;
-		         yourself.
+	index := self newIndex.
 	file := FullTextSearchChecks results / (name , '.index').
 	^ String streamContents: [ :stream |
 			  stream << ('{1}: {2} texts of {3} characters' format: {
@@ -90,26 +185,28 @@ TextSpeed >> report [
 			  self time: [ index saveTo: file ] as: 'save' on: stream.
 			  stream cr << 'file: ' << file size printString << ' bytes'.
 			  self time: [ index openFrom: file ] as: 'open' on: stream.
-			  self
-				  timeQuestions: '{1}'
-				  in: index
-				  as: 'question'
-				  on: stream.
-			  self
-				  timeQuestions: '"{1}"'
-				  in: index
-				  as: 'phrase'
-				  on: stream.
-			  self
-				  timeQuestions: '{2}*'
-				  in: index
-				  as: 'start of a word'
-				  on: stream.
-			  self
-				  timeQuestions: '{3}~'
-				  in: index
-				  as: 'word that is nearly right'
-				  on: stream ]
+			  self addCommonQuestions.
+			  self writeTexts.
+			  questions do: [ :group | self timeQuestions: group value as: group key on: stream ].
+			  self timeOtherQuestionsOn: stream ]
+]
+
+{ #category : 'measuring' }
+TextSpeed >> reportStages [
+	"Answer where the time of a question goes, for each group. The postings are read twice: once alone, and once for the scores."
+
+	index ifNil: [
+			index := self newIndex
+				         addAll: (1 to: texts size);
+				         yourself ].
+	self addCommonQuestions.
+	^ String streamContents: [ :stream |
+			  questions do: [ :group |
+					  (stream << name << ', ')
+						  << group key;
+						  cr;
+						  << (self stagesOf: group value) report;
+						  cr ] ]
 ]
 
 { #category : 'initialization' }
@@ -122,25 +219,102 @@ TextSpeed >> setName: aString texts: aCollection questions: anotherCollection an
 ]
 
 { #category : 'private' }
-TextSpeed >> time: aBlock as: aString on: aStream [
+TextSpeed >> stagesOf: aCollection [
+	"The window has 20 rows or so."
 
-	aStream cr << aString << ': ' << aBlock timeToRun asMilliSeconds printString << ' ms'
+	| stages presenter |
+	stages := TextStageTimes new.
+	presenter := TextSearchPresenter on: index.
+	aCollection do: [ :question |
+			stages next.
+			self stagesOf: question in: stages.
+			stages of: 'search:limit: 10' do: [ (index search: question limit: 10) asArray ].
+			stages of: 'from a key to the rows of the window' do: [
+					presenter search: question.
+					(presenter hitTable items first: (20 min: presenter hitTable items size)) do: [ :hit | hit shownTextOfSize: 160 ] ] ].
+	^ stages
 ]
 
 { #category : 'private' }
-TextSpeed >> timeQuestions: aString in: anIndex as: anotherString on: aStream [
-	"In aString, {1} is a question, {2} the first letters of its first word, and {3} that word."
+TextSpeed >> stagesOf: aQuestion in: stages [
 
-	| questionStrings time |
-	questionStrings := questions collect: [ :each |
-			                   | word |
-			                   word := each copyUpTo: Character space.
-			                   aString format: {
-					                   each.
-					                   (word first: (3 min: word size)).
-					                   word } ].
-	time := [ questionStrings do: [ :each | anIndex search: each limit: 10 ] ] timeToRun asMilliSeconds.
-	aStream cr << anotherString << ': ' << (time / questions size printShowingDecimalPlaces: 3) << ' ms'
+	| query search matches answer hits |
+	query := stages of: 'analysis' do: [ self analyze: (index queryOf: aQuestion) ].
+	search := stages of: 'new search' do: [ index newSearch ].
+	stages of: 'postings alone' do: [ self readPostingsOf: query in: search ].
+	matches := stages of: 'postings and scores' do: [ query matchesIn: search ].
+	answer := stages of: 'keys' do: [ index answer: query to: matches limit: 10 ].
+	hits := stages of: 'order' do: [ answer asArray ].
+	stages of: 'excerpts' do: [ hits do: [ :hit | hit excerpt ] ]
+]
+
+{ #category : 'private' }
+TextSpeed >> summaryOf: times [
+
+	^ 'median {1} ms, 95 of 100 under {2} ms' format: {
+			  ((self part: 0.5 of: times) printShowingDecimalPlaces: 3).
+			  ((self part: 0.95 of: times) printShowingDecimalPlaces: 3) }
+]
+
+{ #category : 'private' }
+TextSpeed >> time: aBlock as: aString on: aStream [
+	"The parameter 34 of the virtual machine is how many bytes were allocated."
+
+	| allocated time |
+	allocated := Smalltalk vm parameterAt: 34.
+	time := aBlock timeToRun.
+	allocated := (Smalltalk vm parameterAt: 34) - allocated.
+	aStream
+		cr;
+		<< ('{1}: {2} ms, {3} bytes allocated' format: {
+						 aString.
+						 time asMilliSeconds.
+						 allocated })
+]
+
+{ #category : 'private' }
+TextSpeed >> timeOf: aBlock [
+	"Answer the milliseconds of aBlock. A clock can have steps of a millisecond, so a short block is evaluated many times."
+
+	| start now count |
+	count := 0.
+	start := Time microsecondClockValue.
+	[
+		aBlock value.
+		count := count + 1.
+		now := Time microsecondClockValue.
+		now - start < 20000 ] whileTrue.
+	^ now - start / 1000.0 / count
+]
+
+{ #category : 'private' }
+TextSpeed >> timeOtherQuestionsOn: aStream [
+	"In a format, {1} is a question, {2} the first letters of its first word, and {3} that word. These questions are slower, so there are fewer."
+
+	| some |
+	some := questions first value.
+	some := some first: (200 min: some size).
+	{
+		('phrase' -> '"{1}"').
+		('start of a word' -> '{2}*').
+		('word that is nearly right' -> '{3}~') } do: [ :each |
+			| written |
+			written := some collect: [ :question |
+					           | word |
+					           word := question copyUpTo: Character space.
+					           each value format: {
+							           question.
+							           (word first: (3 min: word size)).
+							           word } ].
+			self timeQuestions: written as: each key on: aStream ]
+]
+
+{ #category : 'private' }
+TextSpeed >> timeQuestions: aCollection as: aString on: aStream [
+
+	| times |
+	times := aCollection collect: [ :each | self timeOf: [ (index search: each limit: 10) asArray ] ].
+	aStream cr << aString << ', search:limit: ' << (self summaryOf: times)
 ]
 
 { #category : 'private' }
@@ -152,14 +326,18 @@ TextSpeed >> usedMemory [
 
 { #category : 'private' }
 TextSpeed >> writeTexts [
+	"The first line has the texts, and the second one the groups of questions."
 
 	| file |
 	file := FullTextSearchChecks results / (name , '-raw.jsonl').
 	file ensureDelete.
 	file writeStreamDo: [ :stream |
 			{
-				texts.
-				questions } do: [ :each |
-					STONJSON put: each asArray onStream: stream.
+				texts asArray.
+				(questions collect: [ :each |
+						 {
+							 each key.
+							 each value asArray } ]) } do: [ :each |
+					STONJSON put: each onStream: stream.
 					stream lf ] ]
 ]
