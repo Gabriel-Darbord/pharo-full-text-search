@@ -63,6 +63,59 @@ TextIndexTest >> randomText: aRandom [
 ]
 
 { #category : 'tests' }
+TextIndexTest >> testAddAllIsTheSameAsAdd [
+	"The words, their positions and the numbers of the objects are the same, also when an object comes twice, and when the index forgets dead numbers in the middle."
+
+	| random texts objects one other version |
+	random := Random seed: 23.
+	texts := (1 to: 40000) collect: [ :each | self randomText: random ].
+	objects := (1 to: 40000) collect: [ :each | random nextInteger: 15000 ].
+	version := 0.
+	one := TextIndex of: [ :object | texts at: (version := version + 1) ].
+	one addAll: objects.
+	version := 0.
+	other := TextIndex of: [ :object | texts at: (version := version + 1) ].
+	objects do: [ :each | other add: each ].
+	#( #last #size #deadCount ) do: [ :each |
+		self assert: ((one readSlotNamed: #documents) perform: each) equals: ((other readSlotNamed: #documents) perform: each) ].
+	self assert: one asBytes equals: other asBytes
+]
+
+{ #category : 'tests' }
+TextIndexTest >> testAddAllShowsWholeObjects [
+	"Another process searches while the objects come. It finds both words of an object, or none."
+
+	| index isDone counts halves |
+	index := TextIndex new
+		         field: #start of: [ :number | 'first' ];
+		         field: #end of: [ :number | 'second' ];
+		         yourself.
+	counts := Set new.
+	halves := 0.
+	isDone := false.
+	[
+		[ isDone ] whileFalse: [
+				counts add: (index search: 'first') size.
+				halves := halves + (index search: 'first -second') size.
+				(Delay forMilliseconds: 1) wait ] ] forkAt: Processor activePriority + 1.
+	[ index addAll: (1 to: 60000) ] ensure: [ isDone := true ].
+	self assert: index size equals: 60000.
+	self assert: halves equals: 0.
+	self assert: counts size > 2
+]
+
+{ #category : 'tests' }
+TextIndexTest >> testAddAllUntilAnObjectThatCannotBeRead [
+
+	| index |
+	index := TextIndex of: [ :number | (1000 / (number - 700)) printString ].
+	self should: [ index addAll: (1 to: 1000) ] raise: ZeroDivide.
+	self assert: index size equals: 699.
+	#( 1 699 ) do: [ :each | self assert: (index includes: each) ].
+	self deny: (index includes: 700)
+]
+
+{ #category : 'tests' }
 TextIndexTest >> testEqualObjects [
 
 	| index |

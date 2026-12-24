@@ -131,9 +131,12 @@ TextSpeed >> index [
 
 { #category : 'private' }
 TextSpeed >> newIndex [
+	"An analyzer remembers words. This one has seen none, so the first index is no slower than the next ones."
 
 	^ TextIndex new
-		  field: #text of: [ :number | texts at: number ] analyzer: analyzer;
+		  field: #text of: [ :number | texts at: number ] analyzer: (analyzer copy
+				   forgetWords;
+				   yourself);
 		  yourself
 ]
 
@@ -183,14 +186,13 @@ TextSpeed >> report [
 	| before file |
 	index := nil.
 	before := self usedMemory.
-	index := self newIndex.
 	file := FullTextSearchChecks results / (name , '.index').
 	^ String streamContents: [ :stream |
 			  stream << ('{1}: {2} texts of {3} characters' format: {
 					   name.
 					   texts size.
 					   (texts sum: [ :each | each size ]) }).
-			  self time: [ index addAll: (1 to: texts size) ] as: 'build' on: stream.
+			  self timeBuildsOn: stream.
 			  self time: [ index compact ] as: 'compact' on: stream.
 			  stream cr << 'memory: ' << (self usedMemory - before) printString << ' bytes'.
 			  self time: [ index saveTo: file ] as: 'save' on: stream.
@@ -325,6 +327,20 @@ TextSpeed >> time: aBlock as: aString on: aStream [
 						 aString.
 						 time asMilliSeconds.
 						 allocated })
+]
+
+{ #category : 'private' }
+TextSpeed >> timeBuildsOn: aStream [
+	"Make the index in two ways, and before that only its words."
+
+	self
+		time: [ self newIndex in: [ :new | 1 to: texts size do: [ :each | new fields first wordsOf: each ] ] ]
+		as: 'words alone'
+		on: aStream.
+	self time: [ self newIndex in: [ :new | 1 to: texts size do: [ :each | new add: each ] ] ] as: 'build with add:' on: aStream.
+	self usedMemory.
+	index := self newIndex.
+	self time: [ index addAll: (1 to: texts size) ] as: 'build with addAll:' on: aStream
 ]
 
 { #category : 'private' }

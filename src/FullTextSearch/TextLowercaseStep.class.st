@@ -30,9 +30,18 @@ TextLowercaseStep class >> turkic [
 
 { #category : 'converting' }
 TextLowercaseStep >> convert: aString [
+	"A word in ASCII is quick. In Turkish, the I is not."
 
-	(aString allSatisfy: [ :each | each asInteger < 128 and: [ each isUppercase not ] ]) ifTrue: [ ^ aString ].
-	^ aString collect: [ :each | self lowercase: each ]
+	| hasCapitals |
+	hasCapitals := false.
+	1 to: aString size do: [ :index |
+			| codePoint |
+			codePoint := (aString at: index) asInteger.
+			codePoint < 128 ifFalse: [ ^ aString collect: [ :each | self lowercase: each ] ].
+			(codePoint >= 65 and: [ codePoint <= 90 ]) ifTrue: [ hasCapitals := true ] ].
+	hasCapitals ifFalse: [ ^ aString ].
+	isTurkic ifTrue: [ ^ aString collect: [ :each | self lowercase: each ] ].
+	^ self lowercaseASCII: aString copy
 ]
 
 { #category : 'initialization' }
@@ -57,6 +66,17 @@ TextLowercaseStep >> lowercase: aCharacter [
 	codePoint = 16r130 ifTrue: [ ^ $i ].
 	(isTurkic and: [ codePoint = 73 ]) ifTrue: [ ^ 16r131 asCharacter ].
 	^ aCharacter asLowercase
+]
+
+{ #category : 'private' }
+TextLowercaseStep >> lowercaseASCII: aString [
+	"Change aString."
+
+	1 to: aString size do: [ :index |
+			| codePoint |
+			codePoint := (aString at: index) asInteger.
+			(codePoint >= 65 and: [ codePoint <= 90 ]) ifTrue: [ aString at: index put: (Character value: codePoint + 32) ] ].
+	^ aString
 ]
 
 { #category : 'accessing' }

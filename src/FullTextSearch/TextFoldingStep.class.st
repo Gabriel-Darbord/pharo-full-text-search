@@ -51,8 +51,8 @@ TextFoldingStep class >> resetLetters [
 TextFoldingStep >> convert: aString [
 	"A word that is made of nothing but marks is left out."
 
-	(aString allSatisfy: [ :each | each asInteger < 128 ]) ifTrue: [ ^ aString ].
-	^ (String streamContents: [ :stream | aString do: [ :each | stream nextPutAll: (self fold: each) ] ]) ifEmpty: [ nil ]
+	1 to: aString size do: [ :index | (aString at: index) asInteger < 128 ifFalse: [ ^ (self foldAll: aString) ifEmpty: [ nil ] ] ].
+	^ aString
 ]
 
 { #category : 'private' }
@@ -62,6 +62,12 @@ TextFoldingStep >> fold: aCharacter [
 	^ self class letters
 		  at: aCharacter
 		  ifAbsent: [ (TextCompositionStep decompositionOf: aCharacter) reject: [ :each | self isAccent: each ] ]
+]
+
+{ #category : 'private' }
+TextFoldingStep >> foldAll: aString [
+
+	^ String streamContents: [ :stream | aString do: [ :each | stream nextPutAll: (self fold: each) ] ]
 ]
 
 { #category : 'testing' }

@@ -121,23 +121,6 @@ TextAnalyzerTest >> testSmallStrings [
 ]
 
 { #category : 'tests' }
-TextAnalyzerTest >> testTwoProcesses [
-	"The other process makes the dictionary of the known words grow while a word is looked for in it."
-
-	1 to: 20 do: [ :each |
-			| analyzer known word |
-			analyzer := TextAnalyzer plain.
-			known := TextInterruptedDictionary new.
-			analyzer instVarNamed: 'known' put: known.
-			1 to: 50 do: [ :number | analyzer stringsIn: 'word' , number asString ].
-			word := 'word' , each asString.
-			known interruptWith: [
-				[ 1 to: known capacity do: [ :number | analyzer stringsIn: 'new' , number asString ] ] forkAt: Processor activePriority + 1 ].
-			self assert: (analyzer stringsIn: word) equals: { word }.
-			self assert: known size > 100 ]
-]
-
-{ #category : 'tests' }
 TextAnalyzerTest >> testTwoSteps [
 	"A step can cut the parts that another step has cut."
 

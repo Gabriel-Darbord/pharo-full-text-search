@@ -25,11 +25,29 @@ TextNameSplittingStep >> convert: aString [
 ]
 
 { #category : 'private' }
-TextNameSplittingStep >> isSeparator: aCharacter [
-	"A mark such as a combining accent belongs to the letter before it."
+TextNameSplittingStep >> isOnePart: aString [
+	"Tell whether aString is a letter and then small letters, all in ASCII. Many words are, and there is nothing to cut in them."
 
-	aCharacter asInteger < 128 ifFalse: [ ^ false ].
-	^ (aCharacter isAlphaNumeric or: [ aCharacter = $' ]) not
+	aString ifEmpty: [ ^ false ].
+	1 to: aString size do: [ :index |
+			| codePoint |
+			codePoint := (aString at: index) asInteger.
+			(index = 1 and: [ codePoint < 97 ]) ifTrue: [ codePoint := codePoint + 32 ].
+			(codePoint >= 97 and: [ codePoint <= 122 ]) ifFalse: [ ^ false ] ].
+	^ true
+]
+
+{ #category : 'private' }
+TextNameSplittingStep >> isSeparator: aCharacter [
+	"In ASCII, all but the letters, the digits and the apostrophe separate words. A mark such as a combining accent belongs to the letter before it."
+
+	| codePoint |
+	codePoint := aCharacter asInteger.
+	codePoint < 128 ifFalse: [ ^ false ].
+	codePoint >= 97 ifTrue: [ ^ codePoint > 122 ].
+	codePoint >= 65 ifTrue: [ ^ codePoint > 90 ].
+	codePoint >= 48 ifTrue: [ ^ codePoint > 57 ].
+	^ codePoint ~= 39
 ]
 
 { #category : 'converting' }
@@ -76,8 +94,9 @@ TextNameSplittingStep >> startsPart: anIndex in: aString [
 TextNameSplittingStep >> wordsFrom: aWord [
 
 	| position |
+	(self isOnePart: aWord string) ifTrue: [ ^ { (aWord atPosition: 0) } ].
 	position := -1.
-	^ Array streamContents: [ :stream |
+	^ Array new: 4 streamContents: [ :stream |
 			  self
 				  partsOf: aWord string
 				  do: [ :start :stop | stream nextPut: (aWord partFrom: start to: stop position: (position := position + 1)) ] ]

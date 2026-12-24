@@ -127,8 +127,9 @@ TextCompositionStep >> compose: aString [
 TextCompositionStep >> convert: aString [
 	"The characters before 16r300 are composed already."
 
-	(aString allSatisfy: [ :each | each asInteger < 16r300 ]) ifTrue: [ ^ aString ].
-	^ self compose: (self sortMarksOf: (self decompose: aString))
+	1 to: aString size do: [ :index |
+	(aString at: index) asInteger < 16r300 ifFalse: [ ^ self compose: (self sortMarksOf: (self decompose: aString)) ] ].
+	^ aString
 ]
 
 { #category : 'private' }

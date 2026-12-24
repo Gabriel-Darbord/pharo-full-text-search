@@ -85,10 +85,11 @@ TextSpeed randomTexts report.
 TextSpeed evenTexts report
 ```
 
-Each one builds an index and answers a report: the time to build, how many
-bytes this allocated, the memory, the file, and the time of each group of
-questions. A group has a median, and the time that 95 of 100 questions stay
-under. Then `python checks/speed.py even methods random` does the same with
+Each one builds an index and answers a report. It has the time and the allocated
+bytes of three things: to read only the words, to build with `add:` for each
+text, and to build with `addAll:`. Then come the memory, the file, and the time
+of each group of questions, with `search:limit:` and with `bestHits:for:`. A
+group has a median, and the time that 95 of 100 questions stay under. Then `python checks/speed.py even methods random` does the same with
 Tantivy, with the same texts and questions.
 
 | Texts | What they are |

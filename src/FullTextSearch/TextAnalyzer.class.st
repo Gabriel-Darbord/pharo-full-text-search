@@ -23,8 +23,7 @@ The chain is yours to change, before the first text is indexed: `addStep:`, `add
 breaker: cuts a text into words; it understands `wordsIn:do:`.
 steps: the steps, in order.
 maximumWordSize: only the first characters of a longer word are looked at.
-known: what the steps made of the words I have seen, as the same words come again and again. It is forgotten when there is too much of it.
-mutex: one process at a time reads or changes `known`, as several processes can share me.
+known: a `TextKnownWords` with what the steps made of the words that I have seen. Several processes can share it, and me.
 "
 Class {
 	#name : 'TextAnalyzer',
@@ -33,8 +32,7 @@ Class {
 		'breaker',
 		'steps',
 		'maximumWordSize',
-		'known',
-		'mutex'
+		'known'
 	],
 	#category : 'FullTextSearch-Analysis',
 	#package : 'FullTextSearch',
@@ -120,22 +118,36 @@ TextAnalyzer >> addStep: aStep before: aClass [
 ]
 
 { #category : 'private' }
-TextAnalyzer >> analysisOf: aString [
-	"Read the dictionary inside of the mutex too: when another process makes it grow during the read, the answer can be that of another word. The steps can take long, so they work outside of it. Two processes can then analyze the same word, with the same result."
+TextAnalyzer >> analysesIn: aString do: aBlock [
+	"Evaluate aBlock with the start and the stop of each word of the text, its position, and what the steps made of it. A long word stops early."
 
-	| analysis |
-	analysis := mutex critical: [ known at: aString ifAbsent: [ nil ] ].
-	analysis ifNotNil: [ ^ analysis ].
-	analysis := self analyze: aString with: steps.
-	mutex critical: [
-			known size < self maximumKnownWords ifFalse: [ self forgetWords ].
-			known at: aString put: analysis ].
-	^ analysis
+	| position |
+	position := 1.
+	breaker wordsIn: aString do: [ :start :end |
+			| stop analysis |
+			stop := self stopOf: start to: end.
+			analysis := self analysisIn: aString from: start to: stop.
+			aBlock
+				value: start
+				value: stop
+				value: position
+				value: analysis value.
+			position := position + analysis key ]
+]
+
+{ #category : 'private' }
+TextAnalyzer >> analysisIn: aString from: start to: stop [
+	"Two processes can analyze the same word at the same time, with the same result."
+
+	| raw |
+	^ (known in: aString from: start to: stop) ifNil: [
+			  raw := aString copyFrom: start to: stop.
+			  known at: raw put: (self analyze: raw with: steps) ]
 ]
 
 { #category : 'private' }
 TextAnalyzer >> analyze: aString with: aCollection [
-	"Answer an association: how many positions the word takes in the text, and its words with positions from 0. A word that is left out keeps its position. A word that becomes several takes one for each."
+	"Answer an association: how many positions the word takes in the text, and its words with positions from 0. A word that is left out keeps its position. A word that becomes several takes one for each. Most words stay one word, which needs no new positions."
 
 	| words count |
 	words := { (TextWord
@@ -145,16 +157,31 @@ TextAnalyzer >> analyze: aString with: aCollection [
 		          position: 0) }.
 	count := 1.
 	aCollection do: [ :step |
-			| shift |
-			shift := 0.
-			words := Array streamContents: [ :stream |
-					         words do: [ :word |
-							         | parts |
-							         parts := step wordsFrom: (word movedBy: 0 position: 0).
-							         parts do: [ :part | stream nextPut: (part movedBy: 0 position: word position + shift + part position) ].
-							         parts ifNotEmpty: [ shift := shift + parts last position ] ] ].
-			count := count + shift ].
+			(words size = 1 and: [ words first position = 0 ])
+				ifTrue: [
+						words := step wordsFrom: words first.
+						words ifNotEmpty: [ count := count + words last position ] ]
+				ifFalse: [
+						| moved |
+						moved := self analyzeAll: words with: step.
+						count := count + moved key.
+						words := moved value ] ].
 	^ count -> (words collect: [ :each | each withString: (self compact: each string) ])
+]
+
+{ #category : 'private' }
+TextAnalyzer >> analyzeAll: words with: aStep [
+	"Answer an association: how many more positions the words take after aStep, and the new words."
+
+	| shift moved |
+	shift := 0.
+	moved := Array new: words size streamContents: [ :stream |
+			         words do: [ :word |
+					         | parts |
+					         parts := aStep wordsFrom: (word atPosition: 0).
+					         parts do: [ :part | stream nextPut: (part atPosition: word position + shift + part position) ].
+					         parts ifNotEmpty: [ shift := shift + parts last position ] ] ].
+	^ shift -> moved
 ]
 
 { #category : 'accessing' }
@@ -182,7 +209,7 @@ TextAnalyzer >> compact: aString [
 { #category : 'private' }
 TextAnalyzer >> forgetWords [
 
-	known := Dictionary new
+	known := TextKnownWords new
 ]
 
 { #category : 'initialization' }
@@ -192,14 +219,7 @@ TextAnalyzer >> initialize [
 	breaker := TextWordBreaker new.
 	steps := OrderedCollection new.
 	maximumWordSize := 200.
-	mutex := Mutex new.
 	self forgetWords
-]
-
-{ #category : 'private' }
-TextAnalyzer >> maximumKnownWords [
-
-	^ 20000
 ]
 
 { #category : 'accessing' }
@@ -215,7 +235,7 @@ TextAnalyzer >> maximumWordSize: anInteger [
 	self forgetWords
 ]
 
-{ #category : 'analyzing' }
+{ #category : 'private' }
 TextAnalyzer >> partsIn: aString [
 	"Answer the words for the start of a word, such as font*. The steps that need a whole word do nothing. What is left out has no place here, so the positions follow each other."
 
@@ -223,32 +243,21 @@ TextAnalyzer >> partsIn: aString [
 	chain := steps reject: [ :each | each isForWholeWords ].
 	^ Array streamContents: [ :stream |
 			  breaker wordsIn: aString do: [ :start :stop |
-				  (self analyze: (self rawWordIn: aString from: start to: stop) with: chain) value do: [ :each | stream nextPut: each string ] ] ]
-]
-
-{ #category : 'private' }
-TextAnalyzer >> rawWordIn: aString from: start to: stop [
-
-	^ aString copyFrom: start to: (stop min: start + maximumWordSize - 1)
+				  (self analyze: (aString copyFrom: start to: (self stopOf: start to: stop)) with: chain) value do: [ :each | stream nextPut: each string ] ] ]
 ]
 
 { #category : 'analyzing' }
 TextAnalyzer >> rawWordsIn: aString do: aBlock [
 	"Evaluate aBlock with the start of each word of the text, the word, its position, and what the steps made of it."
 
-	| string position |
+	| string |
 	string := aString asString.
-	position := 1.
-	breaker wordsIn: string do: [ :start :stop |
-			| raw analysis |
-			raw := self rawWordIn: string from: start to: stop.
-			analysis := self analysisOf: raw.
+	self analysesIn: string do: [ :start :stop :position :words |
 			aBlock
 				value: start
-				value: raw
+				value: (string copyFrom: start to: stop)
 				value: position
-				value: analysis value.
-			position := position + analysis key ]
+				value: words ]
 ]
 
 { #category : 'accessing' }
@@ -287,6 +296,12 @@ TextAnalyzer >> steps [
 	^ steps copy
 ]
 
+{ #category : 'private' }
+TextAnalyzer >> stopOf: start to: stop [
+
+	^ stop min: start + maximumWordSize - 1
+]
+
 { #category : 'analyzing' }
 TextAnalyzer >> stringsIn: aString [
 
@@ -298,7 +313,7 @@ TextAnalyzer >> wordsIn: aString [
 	"Answer an array of TextWord."
 
 	^ Array streamContents: [ :stream |
-			  self rawWordsIn: aString do: [ :start :raw :position :words |
+			  self analysesIn: aString asString do: [ :start :stop :position :words |
 				  words do: [ :each | stream nextPut: (each movedBy: start - 1 position: position + each position) ] ] ]
 ]
 
@@ -306,7 +321,9 @@ TextAnalyzer >> wordsIn: aString [
 TextAnalyzer >> wordsIn: aString do: aBlock [
 	"Evaluate aBlock with the string and the position of each word."
 
-	self
-		rawWordsIn: aString
-		do: [ :start :raw :position :words | words do: [ :each | aBlock value: each string value: position + each position ] ]
+	self analysesIn: aString asString do: [ :start :stop :position :words |
+		1 to: words size do: [ :index |
+			| word |
+			word := words at: index.
+			aBlock value: word string value: position + word position ] ]
 ]

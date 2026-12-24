@@ -21,17 +21,25 @@ Class {
 }
 
 { #category : 'private' }
+TextWordBreaker >> isAlphaNumeric: aCodePoint [
+	"Tell whether an ASCII character is a letter or a digit."
+
+	aCodePoint >= 97 ifTrue: [ ^ aCodePoint <= 122 ].
+	aCodePoint >= 65 ifTrue: [ ^ aCodePoint <= 90 ].
+	^ aCodePoint >= 48 and: [ aCodePoint <= 57 ]
+]
+
+{ #category : 'private' }
 TextWordBreaker >> isWordFrom: start to: stop in: segments [
 	"The answer is quick for ASCII characters. For the others, the segments know it."
 
 	| string |
 	string := segments string.
 	start to: stop do: [ :index |
-			| character |
-			character := string at: index.
-			character asInteger < 128
-				ifTrue: [ character isAlphaNumeric ifTrue: [ ^ true ] ]
-				ifFalse: [ ^ segments isWordAt: start ] ].
+			| codePoint |
+			codePoint := (string at: index) asInteger.
+			codePoint < 128 ifFalse: [ ^ segments isWordAt: start ].
+			(self isAlphaNumeric: codePoint) ifTrue: [ ^ true ] ].
 	^ false
 ]
 

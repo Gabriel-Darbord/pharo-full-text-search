@@ -97,21 +97,26 @@ TextIndex class >> weak [
 TextIndex >> add: anObject [
 	"Read anObject. When I have it already, what I knew about it is forgotten."
 
-	| key words |
-	fields ifEmpty: [ TextIndexError signal: 'An index needs a field before its first object' ].
-	key := keyBlock value: anObject.
-	key ifNil: [ TextIndexError signal: 'nil cannot be in an index' ].
-	words := fields collect: [ :each | each wordsOf: anObject ] as: Array.
-	mutex critical: [
-			[ self write: words for: key ] valueUnpreemptively.
-			self compactIfNeeded ].
+	self writeAll: { (self read: anObject) }.
 	^ anObject
 ]
 
 { #category : 'adding' }
 TextIndex >> addAll: aCollection [
+	"This is quicker than add: for each object. The objects come in groups: I read some, then write them together. Others who search meanwhile find whole objects, and each group a little later. When an object cannot be read, those before it are here."
 
-	aCollection do: [ :each | self add: each ].
+	| waiting wordCount |
+	waiting := OrderedCollection new.
+	wordCount := 0.
+	[
+		aCollection do: [ :each |
+				| reading |
+				reading := waiting add: (self read: each).
+				wordCount := reading value inject: wordCount + 1 into: [ :sum :words | sum + (words size // 2) ].
+				wordCount < self maximumWaitingWords ifFalse: [
+						self writeAll: waiting.
+						waiting := OrderedCollection new.
+						wordCount := 0 ] ] ] ensure: [ self writeAll: waiting ].
 	^ aCollection
 ]
 
@@ -211,7 +216,7 @@ TextIndex >> compactIfNeeded [
 	"The work is in proportion to the number of changes that made it necessary: I look for lost objects only when the table of documents is full."
 
 	documents isFull ifTrue: [ self sweep ].
-	documents deadCount > (documents size // 4 + 100) ifTrue: [ self compact ]
+	self hasManyDead ifTrue: [ self compact ]
 ]
 
 { #category : 'enumerating' }
@@ -306,6 +311,12 @@ TextIndex >> fields [
 ]
 
 { #category : 'private' }
+TextIndex >> hasManyDead [
+
+	^ documents deadCount > (documents size // 4 + 100)
+]
+
+{ #category : 'private' }
 TextIndex >> hitsOf: aBestSearch for: aQuery [
 	"In a weak index the garbage collector can take an object during the search. Answer nil then: another document takes its place."
 
@@ -350,6 +361,20 @@ TextIndex >> initialize [
 TextIndex >> isEmpty [
 
 	^ self size = 0
+]
+
+{ #category : 'private' }
+TextIndex >> maximumWaitingWords [
+	"The words wait in memory, and nobody can search while they are written. This many take about a millisecond."
+
+	^ 5000
+]
+
+{ #category : 'private' }
+TextIndex >> needsTidying [
+	"Tell whether compactIfNeeded has something to do."
+
+	^ documents isFull or: [ self hasManyDead ]
 ]
 
 { #category : 'private' }
@@ -433,6 +458,17 @@ TextIndex >> ranking [
 TextIndex >> ranking: aRanking [
 
 	ranking := aRanking
+]
+
+{ #category : 'private' }
+TextIndex >> read: anObject [
+	"Answer an association with the key of anObject, and its words for each field."
+
+	| key |
+	fields ifEmpty: [ TextIndexError signal: 'An index needs a field before its first object' ].
+	key := keyBlock value: anObject.
+	key ifNil: [ TextIndexError signal: 'nil cannot be in an index' ].
+	^ key -> (fields collect: [ :each | each wordsOf: anObject ] as: Array)
 ]
 
 { #category : 'private' }
@@ -589,4 +625,21 @@ TextIndex >> write: words for: aKey [
 				accept: number ].
 	old = 0 ifFalse: [ self removeNumber: old ].
 	documents accept: number
+]
+
+{ #category : 'private' }
+TextIndex >> writeAll: readings [
+	"Each reading has the key of an object, and its words for each field. I tidy up at the same moments as when the objects come one by one, and other processes can run then."
+
+	| rest |
+	rest := readings readStream.
+	[ rest atEnd ] whileFalse: [
+			mutex critical: [
+					[
+						[
+							| reading |
+							reading := rest next.
+							self write: reading value for: reading key.
+							rest atEnd or: [ self needsTidying ] ] whileFalse ] valueUnpreemptively.
+					self compactIfNeeded ] ]
 ]
