@@ -5,7 +5,7 @@ I load the packages of FullTextSearch, and the two projects that they need: Unic
 - `Tools`: Core, the search in the code of the image with its window, and the pane of the inspector;
 - `Snowball`: Core, and the translator that writes the stems;
 - `Tests`: all of it, and the tests;
-- `Checks`: Core, and the comparisons with other programs;
+- `Checks`: Tests, and the comparisons with other programs;
 - `default`: Tools.
 
 ```smalltalk
@@ -36,13 +36,17 @@ BaselineOfFullTextSearch >> baseline: spec [
 						spec
 							requires: #( 'FullTextSearch-Stemmers' 'Collation' 'UnicodeSegmentation' );
 							postLoadDoIt: #resetSteps ];
+				package: 'FullTextSearch-Tools' with: [ spec requires: #( 'FullTextSearch' ) ];
 				package: 'FullTextSearch-Snowball' with: [ spec requires: #( 'FullTextSearch-Stemmers' ) ];
-				package: 'FullTextSearch-Tests' with: [ spec requires: #( 'FullTextSearch' 'FullTextSearch-Snowball' ) ].
+				package: 'FullTextSearch-Tests' with: [ spec requires: #( 'FullTextSearch-Tools' 'FullTextSearch-Snowball' ) ];
+				package: 'FullTextSearch-Checks' with: [ spec requires: #( 'FullTextSearch-Tests' ) ].
 			spec
 				group: 'Core' with: #( 'FullTextSearch' );
+				group: 'Tools' with: #( 'Core' 'FullTextSearch-Tools' );
 				group: 'Snowball' with: #( 'Core' 'FullTextSearch-Snowball' );
-				group: 'Tests' with: #( 'FullTextSearch-Tests' );
-				group: 'default' with: #( 'Core' ) ]
+				group: 'Tests' with: #( 'Tools' 'Snowball' 'FullTextSearch-Tests' );
+				group: 'Checks' with: #( 'Tests' 'FullTextSearch-Checks' );
+				group: 'default' with: #( 'Tools' ) ]
 ]
 
 { #category : 'dependencies' }
