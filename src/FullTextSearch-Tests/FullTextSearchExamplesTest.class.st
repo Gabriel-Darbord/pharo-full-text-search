@@ -86,3 +86,14 @@ FullTextSearchExamplesTest >> testEveryClassHasAComment [
 	self packages do: [ :package |
 		package definedClasses do: [ :class | self assert: class -> (class isTestCase or: [ class hasComment ]) equals: class -> true ] ]
 ]
+
+{ #category : 'tests' }
+FullTextSearchExamplesTest >> testReadmeAndPages [
+
+	| pages count |
+	pages := (FullTextSearchFiles repositoryDirectory / 'docs') files select: [ :each | each extension = 'md' ].
+	count := 0.
+	{ (FullTextSearchFiles repositoryDirectory / 'README.md') } , pages do: [ :file |
+		count := count + (self runExamplesIn: file contents from: file basename) ].
+	self assert: count > 40
+]

@@ -1,0 +1,18 @@
+# Changelog
+
+## Unreleased
+
+- An index of objects by the words in their texts, with fields and weights.
+  Objects can be added, changed and removed at any time. The index can hold
+  them strongly, weakly, or by a key.
+- A chain of steps from a text to its words, for texts in all scripts and for
+  names in code.
+- Stems for the 39 algorithms of Snowball 3.2.1, translated to Pharo by a
+  program, and lists of common words for some of the languages.
+- Questions with words, phrases, starts of words, words that are nearly right,
+  fields, AND, OR, NOT and brackets, as a text or as messages.
+- Scores by BM25, with an explanation of each score.
+- Answers with pages, excerpts, places, counts by a property, and another order.
+- An index can be saved to a file and opened again. A damaged file is refused.
+- A search in the classes and methods of the image, with a window, that follows
+  the changes of the code. Tabs in the inspector for an index and a hit.
