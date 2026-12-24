@@ -92,7 +92,7 @@ TextIndexFileTest >> testEmptyIndex [
 	self newIndex saveTo: self file.
 	index := self filledIndex.
 	index openFrom: self file.
-	self assert: index size equals: 0.
+	self assertEmpty: index.
 	index add: 'fonts'.
 	self assert: (index search: 'fonts') size equals: 1
 ]

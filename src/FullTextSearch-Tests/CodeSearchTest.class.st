@@ -103,16 +103,18 @@ CodeSearchTest >> testNewAndRemovedClasses [
 
 { #category : 'tests' }
 CodeSearchTest >> testOtherPackages [
-	"What moves out of the packages is not found any more, and a method can be in another package than its class."
+	"What moves out of the packages is not found any more, and a method can be in another package than its class. The package must be there first, as Pharo otherwise takes one whose name starts in the same way."
 
+	| other |
+	other := PackageOrganizer default ensurePackage: self packageNames last.
 	self zebra compile: 'graze
 	^ self'.
 	self zebra
 		compile: 'swim
 	^ self'
-		classified: '*' , self packageNames last.
+		classified: '*' , other name.
 	self assert: 'zebra' finds: #( 'FullTextSearchZebra' 'FullTextSearchZebra>>graze' ).
-	self zebra package: (PackageOrganizer default ensurePackage: self packageNames last).
+	self zebra package: other.
 	self assert: 'zebra' finds: #(  )
 ]
 

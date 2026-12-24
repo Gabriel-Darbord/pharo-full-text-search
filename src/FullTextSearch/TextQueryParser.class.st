@@ -238,7 +238,7 @@ TextQueryParser >> readBrackets [
 TextQueryParser >> readDistanceFor: aString [
 
 	position := position + 1.
-	(self next = $1 or: [ self next = $2 ]) ifFalse: [ ^ TextQuery fuzzy: aString ].
+	(self next isNotNil and: [ '12' includes: self next ]) ifFalse: [ ^ TextQuery fuzzy: aString ].
 	position := position + 1.
 	^ TextQuery fuzzy: aString distance: (string at: position - 1) digitValue
 ]

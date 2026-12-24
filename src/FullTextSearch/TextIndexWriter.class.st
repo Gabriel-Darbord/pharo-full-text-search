@@ -113,8 +113,9 @@ TextIndexWriter >> writeKey: anObject [
 			^ self
 				  writeKind: 4;
 				  writeAll: anObject do: [ :each | self writeKey: each ] ].
-	TextIndexError signal: 'Only strings, symbols, integers and arrays of them can be saved, and this is ' , anObject class name
-		, '. Make the index with keyOf:objectOf:'
+	TextIndexError signal:
+		('Only strings, symbols, integers and arrays of them can be saved, and this is {1}. Make the index with keyOf:objectOf:'
+			 format: { anObject class name })
 ]
 
 { #category : 'private' }

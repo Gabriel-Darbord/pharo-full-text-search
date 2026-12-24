@@ -70,15 +70,12 @@ The collection does not name a licence. So it is not in this repository, and
 
 ## Speed
 
-```smalltalk
-TextSpeed imageMethods report.
-TextSpeed randomTexts report
-```
-
-This measures the time to build an index of the classes and methods of the
-image, and of random texts, with the memory, the file, and the time of
-questions. Then `python checks/speed.py methods random` does the same with
-Tantivy. The numbers depend on the machine, so no check has a limit for them.
+With the group `Checks`, evaluate `TextSpeed imageMethods report` and
+`TextSpeed randomTexts report`. This measures the time to build an index of the
+classes and methods of the image, and of random texts, with the memory, the
+file, and the time of questions. Then `python checks/speed.py methods random`
+does the same with Tantivy. The numbers depend on the machine, so no check has a
+limit for them.
 
 ## On GitHub
 
