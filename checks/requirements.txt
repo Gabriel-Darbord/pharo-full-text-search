@@ -1,0 +1,4 @@
+# The programs that the checks compare with. numpy is what bm25s needs.
+bm25s==0.3.17
+numpy>=2
+tantivy==0.27.0
