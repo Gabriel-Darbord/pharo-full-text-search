@@ -18,6 +18,23 @@ TextAnalyzerTest >> placesOf: anArray [
 ]
 
 { #category : 'tests' }
+TextAnalyzerTest >> testAnalyzerOfAnOlderVersion [
+	"An image that is saved can hold an index from before the analyzers had known words."
+
+	| analyzer index |
+	analyzer := TextAnalyzer plain.
+	index := TextIndex new
+		         field: #text of: #yourself analyzer: analyzer;
+		         addAll: #( 'old fonts' 'new fonts' );
+		         yourself.
+	analyzer instVarNamed: 'knownWords' put: nil.
+	self assert: (index search: 'fonts') total equals: 2.
+	analyzer instVarNamed: 'knownWords' put: nil.
+	index add: 'more fonts'.
+	self assert: (index bestHits: 10 for: 'fonts') size equals: 3
+]
+
+{ #category : 'tests' }
 TextAnalyzerTest >> testChangeOfTheChain [
 
 	| analyzer |
@@ -47,7 +64,7 @@ TextAnalyzerTest >> testKnownWordsAreBounded [
 	analyzer := TextAnalyzer plain.
 	text := ' ' join: ((1 to: 30000) collect: [ :each | 'w' , each asString ]).
 	self assert: (analyzer stringsIn: text) size equals: 30000.
-	self assert: (analyzer instVarNamed: 'known') size <= 20000.
+	self assert: (analyzer instVarNamed: 'knownWords') size <= 20000.
 	self assert: (analyzer stringsIn: 'w1 w30000') equals: #( 'w1' 'w30000' )
 ]
 

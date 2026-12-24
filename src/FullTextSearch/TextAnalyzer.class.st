@@ -23,7 +23,7 @@ The chain is yours to change, before the first text is indexed: `addStep:`, `add
 breaker: cuts a text into words; it understands `wordsIn:do:`.
 steps: the steps, in order.
 maximumWordSize: only the first characters of a longer word are looked at.
-known: a `TextKnownWords` with what the steps made of the words that I have seen. Several processes can share it, and me.
+knownWords: a `TextKnownWords` with what the steps made of the words that I have seen. Several processes can share it, and me.
 "
 Class {
 	#name : 'TextAnalyzer',
@@ -32,7 +32,7 @@ Class {
 		'breaker',
 		'steps',
 		'maximumWordSize',
-		'known'
+		'knownWords'
 	],
 	#category : 'FullTextSearch-Analysis',
 	#package : 'FullTextSearch',
@@ -139,7 +139,8 @@ TextAnalyzer >> analysesIn: aString do: aBlock [
 TextAnalyzer >> analysisIn: aString from: start to: stop [
 	"Two processes can analyze the same word at the same time, with the same result."
 
-	| raw |
+	| known raw |
+	known := self knownWords.
 	^ (known in: aString from: start to: stop) ifNil: [
 			  raw := aString copyFrom: start to: stop.
 			  known at: raw put: (self analyze: raw with: steps) ]
@@ -209,7 +210,7 @@ TextAnalyzer >> compact: aString [
 { #category : 'private' }
 TextAnalyzer >> forgetWords [
 
-	known := TextKnownWords new
+	knownWords := TextKnownWords new
 ]
 
 { #category : 'initialization' }
@@ -220,6 +221,13 @@ TextAnalyzer >> initialize [
 	steps := OrderedCollection new.
 	maximumWordSize := 200.
 	self forgetWords
+]
+
+{ #category : 'private' }
+TextAnalyzer >> knownWords [
+	"An analyzer that was made by an older version of me has none."
+
+	^ knownWords ifNil: [ knownWords := TextKnownWords new ]
 ]
 
 { #category : 'accessing' }
