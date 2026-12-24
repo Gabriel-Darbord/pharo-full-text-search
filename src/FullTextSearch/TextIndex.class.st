@@ -1,0 +1,341 @@
+"
+I find objects by the words in their texts, the best answers first.
+
+```smalltalk
+| index |
+index := TextIndex new
+	field: #name of: [ :class | class name ] weight: 3 analyzer: TextAnalyzer code;
+	field: #comment of: [ :class | class comment ] language: 'english';
+	yourself.
+index addAll: { Set. Bag. Dictionary. OrderedCollection }.
+index size. ""4""
+```
+
+Each object that I hold is a document. It has one text for each field, and a block reads the text from it. I keep the words of the texts and their places, not the texts.
+
+`add:` reads an object. Send it again when the object has changed. `remove:` forgets it. Both can come at any time, also while another process searches.
+
+An object is found again by `=`, as in a Set. There are other ways to hold the objects:
+
+- `TextIndex identity`: two equal objects are two documents;
+- `TextIndex weak`: the same, and I do not keep the objects alive;
+- `TextIndex keyOf: aBlock objectOf: anotherBlock`: I keep a key for each object, such as the path of a file, and ask for the object when somebody wants it. Only this one, and an index of strings, symbols or integers, can be saved.
+
+fields: the fields, in order.
+contents: a `TextFieldContent` for each field.
+documents: a `TextDocumentTable` with the objects or their keys.
+keyBlock, objectBlock: from an object to its key, and back.
+mutex: one process at a time changes me or searches in me. The texts are read outside of it.
+"
+Class {
+	#name : 'TextIndex',
+	#superclass : 'Object',
+	#instVars : [
+		'fields',
+		'contents',
+		'documents',
+		'keyBlock',
+		'objectBlock',
+		'mutex'
+	],
+	#category : 'FullTextSearch-Index',
+	#package : 'FullTextSearch',
+	#tag : 'Index'
+}
+
+{ #category : 'instance creation' }
+TextIndex class >> identity [
+	"Answer an index where two equal objects are two documents."
+
+	^ self new setDocuments: (TextDocumentTable new
+			   isIdentity: true;
+			   yourself)
+]
+
+{ #category : 'instance creation' }
+TextIndex class >> keyOf: aBlock objectOf: anotherBlock [
+	"Answer an index that keeps the keys of the objects. aBlock answers the key of an object, and anotherBlock the object of a key, or nil when there is none any more."
+
+	^ self new setKeyOf: aBlock objectOf: anotherBlock
+]
+
+{ #category : 'instance creation' }
+TextIndex class >> of: aBlock [
+	"Answer an index with one field, text, that aBlock reads from an object."
+
+	^ self new
+		  field: #text of: aBlock;
+		  yourself
+]
+
+{ #category : 'instance creation' }
+TextIndex class >> weak [
+	"Answer an index that does not keep its objects alive."
+
+	^ self new setDocuments: TextWeakDocumentTable new
+]
+
+{ #category : 'adding' }
+TextIndex >> add: anObject [
+	"Read anObject. When I have it already, what I knew about it is forgotten."
+
+	| key words |
+	fields ifEmpty: [ TextIndexError signal: 'An index needs a field before its first object' ].
+	key := keyBlock value: anObject.
+	key ifNil: [ TextIndexError signal: 'nil cannot be in an index' ].
+	words := fields collect: [ :each | each wordsOf: anObject ] as: Array.
+	mutex critical: [
+			[ self write: words for: key ] valueUnpreemptively.
+			self compactIfNeeded ].
+	^ anObject
+]
+
+{ #category : 'adding' }
+TextIndex >> addAll: aCollection [
+
+	aCollection do: [ :each | self add: each ].
+	^ aCollection
+]
+
+{ #category : 'fields' }
+TextIndex >> addField: aField [
+
+	^ mutex critical: [
+			  documents last > 0 ifTrue: [ TextIndexError signal: 'An index takes no new field after its first object' ].
+			  (self includesField: aField name) ifTrue: [ TextIndexError signal: 'There is already a field ' , aField name ].
+			  fields add: aField.
+			  contents := contents copyWith: TextFieldContent new.
+			  aField ]
+]
+
+{ #category : 'cleaning' }
+TextIndex >> compact [
+	"Give back the memory that the removed objects used, and what waits for the next ones. I do the first on my own when there are many. The two assignments follow each other, so that no process sees one without the other."
+
+	mutex critical: [
+			| numbers newContents newDocuments |
+			self sweep.
+			numbers := documents newNumbers.
+			newContents := contents collect: [ :each | each renumbered: numbers ].
+			newDocuments := documents renumbered: numbers.
+			contents := newContents.
+			documents := newDocuments ]
+]
+
+{ #category : 'private' }
+TextIndex >> compactIfNeeded [
+	"The work is in proportion to the number of changes that made it necessary: I look for lost objects only when the table of documents is full."
+
+	documents isFull ifTrue: [ self sweep ].
+	documents deadCount > (documents size // 4 + 100) ifTrue: [ self compact ]
+]
+
+{ #category : 'enumerating' }
+TextIndex >> do: aBlock [
+	"Evaluate aBlock with each object, in the order in which they were read."
+
+	| keys |
+	keys := OrderedCollection new.
+	mutex critical: [ documents do: [ :each | keys add: each ] ].
+	keys do: [ :key | (objectBlock value: key) ifNotNil: [ :object | aBlock value: object ] ]
+]
+
+{ #category : 'fields' }
+TextIndex >> field: aSymbol of: aBlock [
+	"Add a field. aBlock answers the text of an object, or nil."
+
+	^ self field: aSymbol of: aBlock weight: 1
+]
+
+{ #category : 'fields' }
+TextIndex >> field: aSymbol of: aBlock analyzer: anAnalyzer [
+
+	^ self
+		  field: aSymbol
+		  of: aBlock
+		  weight: 1
+		  analyzer: anAnalyzer
+]
+
+{ #category : 'fields' }
+TextIndex >> field: aSymbol of: aBlock language: aString [
+	"The words that say little are left out, and the forms of a word count as one."
+
+	^ self
+		  field: aSymbol
+		  of: aBlock
+		  weight: 1
+		  language: aString
+]
+
+{ #category : 'fields' }
+TextIndex >> field: aSymbol of: aBlock weight: aNumber [
+
+	^ self
+		  field: aSymbol
+		  of: aBlock
+		  weight: aNumber
+		  analyzer: TextAnalyzer plain
+]
+
+{ #category : 'fields' }
+TextIndex >> field: aSymbol of: aBlock weight: aNumber analyzer: anAnalyzer [
+
+	^ self addField: (TextIndexField
+			   named: aSymbol
+			   reader: aBlock
+			   weight: aNumber
+			   analyzer: anAnalyzer)
+]
+
+{ #category : 'fields' }
+TextIndex >> field: aSymbol of: aBlock weight: aNumber language: aString [
+
+	^ self
+		  field: aSymbol
+		  of: aBlock
+		  weight: aNumber
+		  analyzer: (TextAnalyzer language: aString)
+]
+
+{ #category : 'fields' }
+TextIndex >> fieldNamed: aSymbol [
+
+	^ fields detect: [ :each | each name = aSymbol ] ifNone: [ TextIndexError signal: 'There is no field ' , aSymbol asString ]
+]
+
+{ #category : 'fields' }
+TextIndex >> fields [
+
+	^ fields copy
+]
+
+{ #category : 'testing' }
+TextIndex >> includes: anObject [
+
+	| key |
+	key := keyBlock value: anObject.
+	^ key isNotNil and: [ mutex critical: [ (documents numberOf: key) > 0 ] ]
+]
+
+{ #category : 'fields' }
+TextIndex >> includesField: aSymbol [
+
+	^ fields anySatisfy: [ :each | each name = aSymbol ]
+]
+
+{ #category : 'initialization' }
+TextIndex >> initialize [
+
+	super initialize.
+	fields := OrderedCollection new.
+	contents := #(  ).
+	documents := TextDocumentTable new.
+	keyBlock := objectBlock := [ :object | object ].
+	mutex := Mutex new
+]
+
+{ #category : 'testing' }
+TextIndex >> isEmpty [
+
+	^ self size = 0
+]
+
+{ #category : 'printing' }
+TextIndex >> printOn: aStream [
+
+	super printOn: aStream.
+	aStream
+		nextPut: $(;
+		print: self size;
+		nextPutAll: ' objects, '.
+	fields do: [ :each | aStream nextPutAll: each name ] separatedBy: [ aStream nextPutAll: ', ' ].
+	aStream nextPut: $)
+]
+
+{ #category : 'removing' }
+TextIndex >> remove: anObject [
+
+	^ self remove: anObject ifAbsent: [ NotFound signalFor: anObject ]
+]
+
+{ #category : 'removing' }
+TextIndex >> remove: anObject ifAbsent: aBlock [
+
+	| key isHere |
+	key := keyBlock value: anObject.
+	isHere := mutex critical: [
+			          | number |
+			          number := documents numberOf: key.
+			          number = 0 ifFalse: [
+					          [ self removeNumber: number ] valueUnpreemptively.
+					          self compactIfNeeded ].
+			          number > 0 ].
+	^ isHere
+		  ifTrue: [ anObject ]
+		  ifFalse: [ aBlock value ]
+]
+
+{ #category : 'removing' }
+TextIndex >> removeAll [
+
+	mutex critical: [
+			| empty table |
+			empty := contents collect: [ :each | TextFieldContent new ].
+			table := documents class new
+				         isIdentity: documents isIdentity;
+				         yourself.
+			contents := empty.
+			documents := table ]
+]
+
+{ #category : 'private' }
+TextIndex >> removeNumber: aNumber [
+
+	contents do: [ :each | each remove: aNumber ].
+	documents remove: aNumber
+]
+
+{ #category : 'initialization' }
+TextIndex >> setDocuments: aTable [
+
+	documents := aTable
+]
+
+{ #category : 'initialization' }
+TextIndex >> setKeyOf: aBlock objectOf: anotherBlock [
+
+	keyBlock := aBlock.
+	objectBlock := anotherBlock
+]
+
+{ #category : 'accessing' }
+TextIndex >> size [
+	"Answer how many objects I hold."
+
+	^ mutex critical: [
+			  self sweep.
+			  documents size ]
+]
+
+{ #category : 'private' }
+TextIndex >> sweep [
+	"Forget the objects that nobody else kept."
+
+	[ documents sweep do: [ :number | contents do: [ :each | each remove: number ] ] ] valueUnpreemptively
+]
+
+{ #category : 'private' }
+TextIndex >> write: words for: aKey [
+	"Nobody can stop the process in the middle of this, which would leave a part of the words. The numbers of an object that is here already go away at the end."
+
+	| old number |
+	old := documents numberOf: aKey.
+	number := documents add: aKey.
+	contents with: words do: [ :content :some |
+			content
+				add: some as: number;
+				accept: number ].
+	old = 0 ifFalse: [ self removeNumber: old ].
+	documents accept: number
+]
