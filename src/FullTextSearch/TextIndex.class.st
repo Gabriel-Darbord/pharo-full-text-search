@@ -18,7 +18,14 @@ Each object that I hold is a document. It has one text for each field, and a blo
 
 `saveTo:` writes me to a file, and `openFrom:` takes the file back in an index with the same fields, without reading a text again.
 
-`search:` takes a text that a person types, or a `TextQuery`. It answers a `TextAnswer`.
+`search:` takes a text that a person types, or a `TextQuery`. It answers a `TextAnswer`, which knows all the documents that were found. When only the first few are wanted, `bestHits:for:` answers them, often in much less time when a common word is in the question. It does not say how many there are in all:
+
+```smalltalk
+| index |
+index := TextIndex of: [ :text | text ].
+index addAll: #( 'old fonts' 'new fonts' 'fonts' ).
+(index bestHits: 2 for: 'fonts') collect: [ :hit | hit object ]. ""#('fonts' 'old fonts')""
+```
 
 An object is found again by `=`, as in a Set. There are other ways to hold the objects:
 
@@ -90,21 +97,26 @@ TextIndex class >> weak [
 TextIndex >> add: anObject [
 	"Read anObject. When I have it already, what I knew about it is forgotten."
 
-	| key words |
-	fields ifEmpty: [ TextIndexError signal: 'An index needs a field before its first object' ].
-	key := keyBlock value: anObject.
-	key ifNil: [ TextIndexError signal: 'nil cannot be in an index' ].
-	words := fields collect: [ :each | each wordsOf: anObject ] as: Array.
-	mutex critical: [
-			[ self write: words for: key ] valueUnpreemptively.
-			self compactIfNeeded ].
+	self writeAll: { (self read: anObject) }.
 	^ anObject
 ]
 
 { #category : 'adding' }
 TextIndex >> addAll: aCollection [
+	"This is quicker than add: for each object. The objects come in groups: I read some, then write them together. Others who search meanwhile find whole objects, and each group a little later. When an object cannot be read, those before it are here."
 
-	aCollection do: [ :each | self add: each ].
+	| waiting wordCount |
+	waiting := OrderedCollection new.
+	wordCount := 0.
+	[
+		aCollection do: [ :each |
+				| reading |
+				reading := waiting add: (self read: each).
+				wordCount := reading value inject: wordCount + 1 into: [ :sum :words | sum + (words size // 2) ].
+				wordCount < self maximumWaitingWords ifFalse: [
+						self writeAll: waiting.
+						waiting := OrderedCollection new.
+						wordCount := 0 ] ] ] ensure: [ self writeAll: waiting ].
 	^ aCollection
 ]
 
@@ -160,6 +172,17 @@ TextIndex >> asBytes [
 			  writer contents ]
 ]
 
+{ #category : 'searching' }
+TextIndex >> bestHits: anInteger for: aQuestion [
+	"Answer an array with the best anInteger hits, or all when there are fewer. They are the first ones of search:, in the same order and with the same scores. I leave out the documents that cannot be one of them, so I do not know how many there are in all: ask search: for this."
+
+	| query hits |
+	query := self queryOf: aQuestion.
+	^ mutex critical: [
+			  [ hits isNil ] whileTrue: [ hits := self hitsOf: (TextBestSearch best: anInteger for: query in: self newSearch) for: query ].
+			  hits ]
+]
+
 { #category : 'private' }
 TextIndex >> checkFields: anArray [
 	"anArray has the name of each field in a file, and the signature of its analyzer."
@@ -193,7 +216,7 @@ TextIndex >> compactIfNeeded [
 	"The work is in proportion to the number of changes that made it necessary: I look for lost objects only when the table of documents is full."
 
 	documents isFull ifTrue: [ self sweep ].
-	documents deadCount > (documents size // 4 + 100) ifTrue: [ self compact ]
+	self hasManyDead ifTrue: [ self compact ]
 ]
 
 { #category : 'enumerating' }
@@ -287,6 +310,25 @@ TextIndex >> fields [
 	^ fields copy
 ]
 
+{ #category : 'private' }
+TextIndex >> hasManyDead [
+
+	^ documents deadCount > (documents size // 4 + 100)
+]
+
+{ #category : 'private' }
+TextIndex >> hitsOf: aBestSearch for: aQuery [
+	"In a weak index the garbage collector can take an object during the search. Answer nil then: another document takes its place."
+
+	^ Array new: aBestSearch documents size streamContents: [ :stream |
+			  aBestSearch documents with: aBestSearch scores do: [ :document :score |
+					  stream nextPut: (TextHit
+							   index: self
+							   query: aQuery
+							   key: ((documents at: document) ifNil: [ ^ nil ])
+							   score: score) ] ]
+]
+
 { #category : 'testing' }
 TextIndex >> includes: anObject [
 
@@ -319,6 +361,20 @@ TextIndex >> initialize [
 TextIndex >> isEmpty [
 
 	^ self size = 0
+]
+
+{ #category : 'private' }
+TextIndex >> maximumWaitingWords [
+	"The words wait in memory, and nobody can search while they are written. This many take about a millisecond."
+
+	^ 5000
+]
+
+{ #category : 'private' }
+TextIndex >> needsTidying [
+	"Tell whether compactIfNeeded has something to do."
+
+	^ documents isFull or: [ self hasManyDead ]
 ]
 
 { #category : 'private' }
@@ -402,6 +458,17 @@ TextIndex >> ranking [
 TextIndex >> ranking: aRanking [
 
 	ranking := aRanking
+]
+
+{ #category : 'private' }
+TextIndex >> read: anObject [
+	"Answer an association with the key of anObject, and its words for each field."
+
+	| key |
+	fields ifEmpty: [ TextIndexError signal: 'An index needs a field before its first object' ].
+	key := keyBlock value: anObject.
+	key ifNil: [ TextIndexError signal: 'nil cannot be in an index' ].
+	^ key -> (fields collect: [ :each | each wordsOf: anObject ] as: Array)
 ]
 
 { #category : 'private' }
@@ -558,4 +625,21 @@ TextIndex >> write: words for: aKey [
 				accept: number ].
 	old = 0 ifFalse: [ self removeNumber: old ].
 	documents accept: number
+]
+
+{ #category : 'private' }
+TextIndex >> writeAll: readings [
+	"Each reading has the key of an object, and its words for each field. I tidy up at the same moments as when the objects come one by one, and other processes can run then."
+
+	| rest |
+	rest := readings readStream.
+	[ rest atEnd ] whileFalse: [
+			mutex critical: [
+					[
+						[
+							| reading |
+							reading := rest next.
+							self write: reading value for: reading key.
+							rest atEnd or: [ self needsTidying ] ] whileFalse ] valueUnpreemptively.
+					self compactIfNeeded ] ]
 ]

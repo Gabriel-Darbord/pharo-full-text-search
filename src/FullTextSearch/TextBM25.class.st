@@ -52,6 +52,13 @@ TextBM25 >> initialize [
 	self setK1: 1.2 b: 0.75
 ]
 
+{ #category : 'scoring' }
+TextBM25 >> isMonotone [
+	"Tell whether these are always true: scoreOf:rarity: does not go down when its first argument goes up, lengthFactorOf:average: does not go down when its first argument goes up, and no answer is under 0. A search for the best hits can then leave out documents. A subclass can have another formula, so it must say this for itself."
+
+	^ self class == TextBM25
+]
+
 { #category : 'accessing' }
 TextBM25 >> k1 [
 
@@ -86,11 +93,11 @@ TextBM25 >> rarityOf: aNumber among: total [
 
 { #category : 'scoring' }
 TextBM25 >> scoreOf: aNumber rarity: anotherNumber [
-	"aNumber says how many times a document has the word, with the lengths and the weights in it."
+	"aNumber says how many times a document has the word, with the lengths and the weights in it. It is n * r / (k1 + n), written so that the answer never goes down when aNumber goes up, also not in the last digit. A search for the best hits needs this."
 
 	^ aNumber = 0
 		  ifTrue: [ 0.0 ]
-		  ifFalse: [ anotherNumber * aNumber / (k1 + aNumber) ]
+		  ifFalse: [ anotherNumber / (1.0 + (k1 / aNumber)) ]
 ]
 
 { #category : 'initialization' }

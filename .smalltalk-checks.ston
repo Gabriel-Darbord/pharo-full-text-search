@@ -8,6 +8,6 @@ SmalltalkCISpec {
     }
   ],
   #testing : {
-    #classes : [ #SnowballDataCheck, #TextRandomCheck, #TextScoresCheck ]
+    #classes : [ #SnowballDataCheck, #TextBestHitsCheck, #TextRandomCheck, #TextScoresCheck ]
   }
 }

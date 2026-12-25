@@ -126,7 +126,7 @@ TextSearchPresenter >> questionField [
 
 { #category : 'actions' }
 TextSearchPresenter >> search: aString [
-	"Answer aString in the table. While a question is typed it is often wrong for a moment, so an error is a line of text and no window."
+	"Answer aString in the table. While a question is typed it is often wrong for a moment, so an error is a line of text and no window. I do not use bestHits:for:, for with this many hits it saves no time, and it does not know how many there are in all."
 
 	| answer |
 	(aString allSatisfy: [ :each | each isSeparator ]) ifTrue: [ ^ self showHits: #(  ) status: '' ].

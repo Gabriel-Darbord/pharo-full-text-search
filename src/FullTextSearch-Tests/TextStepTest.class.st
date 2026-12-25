@@ -13,6 +13,16 @@ TextStepTest >> assert: aStep converts: pairs [
 ]
 
 { #category : 'tests' }
+TextStepTest >> testASCII [
+
+	0 to: 127 do: [ :codePoint |
+			| character |
+			character := codePoint asCharacter.
+			self assert: (TextWordBreaker new isAlphaNumeric: codePoint) equals: character isAlphaNumeric.
+			self assert: (TextNameSplittingStep new isSeparator: character) equals: (character isAlphaNumeric or: [ character = $' ]) not ]
+]
+
+{ #category : 'tests' }
 TextStepTest >> testComposition [
 
 	| step |
@@ -51,6 +61,31 @@ TextStepTest >> testNameSplitting [
 ]
 
 { #category : 'tests' }
+TextStepTest >> testQuickWaysChangeNothing [
+	"A word in ASCII is quick for most steps. With a letter such as ề at its end it takes the long way."
+
+	| random characters splitting |
+	random := Random seed: 5.
+	characters := (33 to: 126) collect: [ :each | each asCharacter ] as: String.
+	splitting := TextNameSplittingStep new.
+	2000 timesRepeat: [
+			| word |
+			word := (1 to: (random nextInteger: 9)) collect: [ :each | characters atRandom: random ] as: String.
+			(random nextInteger: 2) = 1 ifTrue: [ word := word select: [ :each | each isLetter ] ].
+			{
+				TextLowercaseStep new.
+				TextLowercaseStep turkic.
+				TextCompositionStep new.
+				TextFoldingStep new } do: [ :step |
+					| long |
+					long := step convert: word , 'ề'.
+					self assert: (step convert: word) equals: (long first: word size) ].
+			self
+				assert: ((splitting wordsFrom: (self wordOf: word)) collect: [ :each | each string ] as: Array)
+				equals: (splitting partsOf: word) ]
+]
+
+{ #category : 'tests' }
 TextStepTest >> testSignatures [
 	"Two steps that do not do the same have another signature."
 
@@ -84,4 +119,14 @@ TextStepTest >> testStopWords [
 
 	self assert: (TextStopWordStep forLanguage: 'french') converts: #( 'les' nil 'fonte' 'fonte' ).
 	self assert: (TextStopWordStep words: #( 'todo' )) converts: #( 'todo' nil 'the' 'the' )
+]
+
+{ #category : 'helpers' }
+TextStepTest >> wordOf: aString [
+
+	^ TextWord
+		  string: aString
+		  start: 1
+		  stop: aString size
+		  position: 0
 ]

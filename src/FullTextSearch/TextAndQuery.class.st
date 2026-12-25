@@ -32,21 +32,33 @@ TextAndQuery >> connection [
 
 { #category : 'searching' }
 TextAndQuery >> matchesIn: aSearch [
-	"To take documents away needs less work than to make a list of all the others."
+
+	^ self partsBy: [ :each | each matchesIn: aSearch ] do: [ :wanted :unwanted | aSearch intersection: wanted without: unwanted ]
+]
+
+{ #category : 'searching' }
+TextAndQuery >> partsBy: aBlock do: anotherBlock [
+	"Evaluate anotherBlock with what aBlock answers for the questions that I want, and for those that a NOT is before. To take documents away needs less work than to make a list of all the others."
 
 	| wanted unwanted |
 	wanted := OrderedCollection new.
 	unwanted := OrderedCollection new.
 	children do: [ :each |
-			| matches |
-			each isNegation
-				ifTrue: [
-						matches := each query matchesIn: aSearch.
-						matches isVoid ifFalse: [ unwanted add: matches ] ]
-				ifFalse: [
-						matches := each matchesIn: aSearch.
-						matches isVoid ifFalse: [ wanted add: matches ] ] ].
-	^ aSearch intersection: wanted without: unwanted
+			| parts part |
+			parts := each isNegation
+				         ifTrue: [ unwanted ]
+				         ifFalse: [ wanted ].
+			part := aBlock value: (each isNegation
+					         ifTrue: [ each query ]
+					         ifFalse: [ each ]).
+			part isVoid ifFalse: [ parts add: part ] ].
+	^ anotherBlock value: wanted value: unwanted
+]
+
+{ #category : 'searching' }
+TextAndQuery >> scorerIn: aSearch [
+
+	^ self partsBy: [ :each | each scorerIn: aSearch ] do: [ :wanted :unwanted | aSearch scorerOfAll: wanted without: unwanted ]
 ]
 
 { #category : 'printing' }

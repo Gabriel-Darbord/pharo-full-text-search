@@ -19,6 +19,7 @@ last: the highest number.
 size: how many numbers are alive.
 table: the numbers, at the place that the hash of the object gives, or the next free one. 0 is a free place. A dead number stays there until I make the table again.
 isIdentity: true when two equal objects are two documents.
+removed: the numbers that were removed, in the order in which it happened. `TextBlocks` read there what they still count.
 "
 Class {
 	#name : 'TextDocumentTable',
@@ -29,7 +30,8 @@ Class {
 		'last',
 		'size',
 		'table',
-		'isIdentity'
+		'isIdentity',
+		'removed'
 	],
 	#category : 'FullTextSearch-Index',
 	#package : 'FullTextSearch',
@@ -216,7 +218,15 @@ TextDocumentTable >> remove: aNumber [
 
 	alive at: aNumber put: 0.
 	keys at: aNumber put: nil.
-	size := size - 1
+	size := size - 1.
+	self removed add: aNumber
+]
+
+{ #category : 'accessing' }
+TextDocumentTable >> removed [
+	"Answer the numbers that were removed, in the order in which it happened. A table that was made by an older version of me has none."
+
+	^ removed ifNil: [ removed := OrderedCollection new ]
 ]
 
 { #category : 'converting' }

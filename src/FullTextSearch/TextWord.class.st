@@ -33,6 +33,14 @@ TextWord class >> string: aString start: anInteger stop: anotherInteger position
 		  position: aPosition
 ]
 
+{ #category : 'converting' }
+TextWord >> atPosition: aPosition [
+
+	^ position = aPosition
+		  ifTrue: [ self ]
+		  ifFalse: [ self movedBy: 0 position: aPosition ]
+]
+
 { #category : 'accessing' }
 TextWord >> interval [
 	"Answer where I am in the text."
@@ -113,9 +121,12 @@ TextWord >> string [
 { #category : 'converting' }
 TextWord >> withString: aString [
 
-	^ self class
-		  string: aString
-		  start: start
-		  stop: stop
-		  position: position
+	^ string == aString
+		  ifTrue: [ self ]
+		  ifFalse: [
+				  self class
+					  string: aString
+					  start: start
+					  stop: stop
+					  position: position ]
 ]

@@ -60,6 +60,12 @@ TextNotQuery >> query [
 	^ query
 ]
 
+{ #category : 'searching' }
+TextNotQuery >> scorerIn: aSearch [
+
+	^ aSearch scorerWithout: (query scorerIn: aSearch)
+]
+
 { #category : 'initialization' }
 TextNotQuery >> setQuery: aQuery [
 

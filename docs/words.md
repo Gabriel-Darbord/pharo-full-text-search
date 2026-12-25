@@ -76,3 +76,11 @@ them. The list of common words has small letters, so it comes after
 For a step of your own, make a subclass of `TextStep` and implement `convert:`,
 or `wordsFrom:` when one word can become several. The result must depend on the
 word only, because the analyzer remembers it.
+
+## What an analyzer remembers
+
+Most of the time to build an index goes into the words. The same words come
+again and again, so an analyzer remembers what the steps made of the last ones,
+up to 20,000. It looks for a word at its place in the text, and copies it only
+when it is new. The memory for this stays small, and several processes can use
+one analyzer. When you change the chain, it forgets the words.

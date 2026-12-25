@@ -5,7 +5,9 @@ The index has one field. I write in the directory `checks/results`:
 
 - `name-texts.txt`: the words of each text on a line, as the analyzer of the field made them;
 - `name-questions.txt`: the words of each question, in the same way;
-- `name-scores.bin`: for each question the number of hits, then the number of the text of each hit from 1, then their scores. The numbers take 4 bytes and the scores 8, the low byte first.
+- `name-scores.bin`: for each question the number of hits, then the number of the text of each hit from 1, then their scores. The numbers take 4 bytes and the scores 8, the low byte first;
+- `name-best.bin`: the same for the best 1, 10 and 100 hits of each question, as a `TextBestSearch` finds them;
+- `name-low.bin`: the same as a `TextLowBoundSearch` finds them, which is wrong on purpose.
 
 A text has its number as key in the index.
 "
@@ -41,9 +43,13 @@ TextScoresFile >> analyzer [
 TextScoresFile >> answer: aCollection [
 	"Answer each question of aCollection, a string, as the texts that have any of its words."
 
+	| queries |
 	self writeWordsOf: aCollection to: 'questions.txt'.
+	queries := aCollection collect: [ :each | self queryOf: each ].
 	(self file: 'scores.bin') binaryWriteStreamDo: [ :stream |
-		aCollection do: [ :each | stream nextPutAll: (self bytesOf: (index search: (self queryOf: each))) ] ]
+		queries do: [ :each | stream nextPutAll: (self bytesOf: (index search: each)) ] ].
+	self writeBestHitsOf: queries to: 'best.bin' with: TextBestSearch.
+	self writeBestHitsOf: queries to: 'low.bin' with: TextLowBoundSearch
 ]
 
 { #category : 'private' }
@@ -97,6 +103,19 @@ TextScoresFile >> readTexts: aCollection analyzer: anAnalyzer [
 TextScoresFile >> setName: aString [
 
 	name := aString
+]
+
+{ #category : 'private' }
+TextScoresFile >> writeBestHitsOf: queries to: aString with: aSearchClass [
+	"Each search goes through the ranges, also when the index would take another way."
+
+	(self file: aString) binaryWriteStreamDo: [ :stream |
+			queries do: [ :query |
+					#( 1 10 100 ) do: [ :size |
+							| search |
+							search := aSearchClass new: size for: query in: index newSearch.
+							search findInRanges.
+							stream nextPutAll: (self bytesOf: (index hitsOf: search for: query)) ] ] ]
 ]
 
 { #category : 'private' }

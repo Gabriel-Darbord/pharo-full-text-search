@@ -8,7 +8,7 @@ I am a question to an index. I am made with messages, or from a text that a pers
 
 My class side makes the simple questions: `word:`, `phrase:`, `prefix:` and `fuzzy:`. My instances put them together: `&`, `|`, `not` and `inField:`. `TextQueryParser` describes what a person can type.
 
-My subclasses answer `matchesIn:`, which finds the documents with their scores, and `explain:in:`, which says how the score of a document came to be. A question whose words are all left out by the fields, such as `the` in an English text, is void: it finds nothing, and in a larger question it plays no part.
+My subclasses answer `matchesIn:`, which finds the documents with their scores, and `explain:in:`, which says how the score of a document came to be. They can also answer `scorerIn:`, for a search that leaves out documents that are not among the best. When a subclass has none, mine uses `matchesIn:`, and the best hits are right all the same. A question whose words are all left out by the fields, such as `the` in an English text, is void: it finds nothing, and in a larger question it plays no part.
 "
 Class {
 	#name : 'TextQuery',
@@ -149,6 +149,13 @@ TextQuery >> printOn: aStream [
 		nextPut: $(;
 		nextPutAll: self asString;
 		nextPut: $)
+]
+
+{ #category : 'searching' }
+TextQuery >> scorerIn: aSearch [
+	"Answer a TextScorer of aSearch, for a search for the best hits. This one looks at all the documents first, which is right for each question. A subclass can do better, when the scores stay those of matchesIn:."
+
+	^ aSearch scorerOfMatches: (self matchesIn: aSearch)
 ]
 
 { #category : 'printing' }

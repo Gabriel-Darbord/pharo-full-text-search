@@ -161,6 +161,12 @@ TextRandomQuestions >> text [
 { #category : 'accessing' }
 TextRandomQuestions >> word [
 
+	^ self words atRandom: random
+]
+
+{ #category : 'accessing' }
+TextRandomQuestions >> words [
+
 	^ #( 'a' 'the' 'of' 'and' 'read' 'reads' 'reader' 'red' 'font' 'fonts' 'fnot' 'fount' 'readStream' 'streamReader' 'run' 'running'
-	     'runs' 'été' 'ete' 'Σίσυφος' '3' '300' 'well-known' 'known' 'don''t' ) atRandom: random
+	     'runs' 'été' 'ete' 'Σίσυφος' '3' '300' 'well-known' 'known' 'don''t' )
 ]

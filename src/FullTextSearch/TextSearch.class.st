@@ -5,8 +5,10 @@ An index makes one of me for each question, and nobody else reads or changes the
 
 fields, contents, documents, ranking: those of the index.
 deadline: the millisecond at which I give up, or nil. All that depends on the question looks at it with `checkTime`.
-accumulator: a `TextAccumulator` that my questions use in turn.
+accumulator: a `TextAccumulator` that my questions use in turn. I make it when the first one needs it.
 scope: the numbers of the fields that are searched now. A question to one field changes it for a while.
+ranges: the `TextRanges` of a search for the best hits. I make them when they are needed.
+phraseMatches: from each phrase that a search for the best hits needed in full, to the scope and the `TextMatches`. When this search goes over to all the documents, the phrase is not searched again. It is nil when there is no such phrase.
 "
 Class {
 	#name : 'TextSearch',
@@ -18,7 +20,9 @@ Class {
 		'ranking',
 		'deadline',
 		'accumulator',
-		'scope'
+		'scope',
+		'ranges',
+		'phraseMatches'
 	],
 	#category : 'FullTextSearch-Ranking',
 	#package : 'FullTextSearch',
@@ -39,15 +43,43 @@ TextSearch class >> fields: aCollection contents: anArray documents: aDocumentTa
 TextSearch >> accumulate: patterns in: index [
 	"Add how often each document has the patterns in a field, with its length and the weight of the field."
 
-	| content lengths average weight |
+	| content lengths average weight sums |
 	content := contents at: index.
 	content totalLength = 0 ifTrue: [ ^ self ].
 	lengths := content lengths.
-	average := content totalLength / documents size asFloat.
+	average := self averageLengthIn: content.
 	weight := (fields at: index) weight.
+	sums := self accumulator.
 	patterns do: [ :pattern |
 			self frequenciesOf: pattern in: content do: [ :document :frequency |
-				accumulator add: weight * frequency / (ranking lengthFactorOf: (lengths at: document) average: average) at: document ] ]
+				sums add: weight * frequency / (ranking lengthFactorOf: (lengths at: document) average: average) at: document ] ]
+]
+
+{ #category : 'private' }
+TextSearch >> accumulator [
+
+	^ accumulator ifNil: [ accumulator := TextAccumulator new: documents last ]
+]
+
+{ #category : 'best hits' }
+TextSearch >> addReadersOf: patterns in: index to: readers [
+	"The order is that of accumulate:in:."
+
+	| content |
+	content := contents at: index.
+	content totalLength = 0 ifTrue: [ ^ self ].
+	patterns do: [ :pattern |
+			(self postingsOf: pattern slots first in: content) do: [ :choice |
+					| blocks |
+					self checkTime.
+					blocks := content blocksOf: choice key in: documents during: self.
+					readers add: ((TextWordReader on: choice key blocks: blocks factor: choice value)
+							 ranking: ranking
+							 weight: (fields at: index) weight
+							 lengths: content lengths
+							 average: (self averageLengthIn: content);
+							 readAlive: documents alive;
+							 yourself) ] ]
 ]
 
 { #category : 'accessing' }
@@ -57,11 +89,47 @@ TextSearch >> allDocuments [
 	^ (1 to: documents last) select: [ :each | documents isAlive: each ]
 ]
 
+{ #category : 'private' }
+TextSearch >> averageLengthIn: aContent [
+
+	^ aContent totalLength / documents size asFloat
+]
+
+{ #category : 'best hits' }
+TextSearch >> canBound [
+	"Tell whether the ranking lets me say the highest score of a range of documents."
+
+	^ ranking isMonotone
+]
+
 { #category : 'searching' }
 TextSearch >> checkTime [
 
 	(deadline isNotNil and: [ Time millisecondClockValue >= deadline ]) ifTrue: [
 		TextSearchTimeout signal: 'The question took too long' ]
+]
+
+{ #category : 'accessing' }
+TextSearch >> documentCount [
+
+	^ documents size
+]
+
+{ #category : 'best hits' }
+TextSearch >> documentCountOf: readers [
+	"Answer how many documents that are alive have one of the words. It must be exact, as the rarity depends on it."
+
+	| marks count |
+	readers size = 1 ifTrue: [ ^ readers first documentCount ].
+	marks := documents alive copy.
+	count := 0.
+	readers do: [ :reader |
+			self checkTime.
+			reader documentsDo: [ :document |
+					(marks at: document) = 1 ifTrue: [
+							marks at: document put: 0.
+							count := count + 1 ] ] ].
+	^ count
 ]
 
 { #category : 'private' }
@@ -180,15 +248,28 @@ TextSearch >> intersection: wanted without: unwanted [
 TextSearch >> matchesOf: aPhrase [
 	"Answer the documents with aPhrase in at least one of the fields."
 
-	| patterns matches rarity |
-	patterns := scope collect: [ :each | aPhrase patternsFor: (fields at: each) analyzer ] as: Array.
+	phraseMatches ifNotNil: [ phraseMatches at: aPhrase ifPresent: [ :each | each key = scope ifTrue: [ ^ each value ] ] ].
+	^ self matchesOfPatterns: (self patternsOf: aPhrase)
+]
+
+{ #category : 'private' }
+TextSearch >> matchesOfPatterns: patterns [
+
+	| matches rarity |
 	(patterns allSatisfy: [ :each | each isEmpty ]) ifTrue: [ ^ TextMatches void ].
 	scope with: patterns do: [ :index :some | self accumulate: some in: index ].
-	matches := accumulator takeMatches.
+	matches := self accumulator takeMatches.
 	rarity := ranking rarityOf: matches size among: documents size.
 	^ (TextMatches documents: matches documents scores: (matches scores collect: [ :each | ranking scoreOf: each rarity: rarity ]))
 		  isOptional: (patterns anySatisfy: [ :each | each isEmpty ]);
 		  yourself
+]
+
+{ #category : 'private' }
+TextSearch >> patternsOf: aPhrase [
+	"Answer the patterns for each field that is searched now."
+
+	^ scope collect: [ :each | aPhrase patternsFor: (fields at: each) analyzer ] as: Array
 ]
 
 { #category : 'private' }
@@ -264,6 +345,20 @@ TextSearch >> postingsOf: terms in: aContent [
 	^ choices
 ]
 
+{ #category : 'best hits' }
+TextSearch >> ranges [
+	"Answer the TextRanges that all the scorers of this question share."
+
+	^ ranges ifNil: [ ranges := TextRanges to: documents last alive: documents alive ]
+]
+
+{ #category : 'best hits' }
+TextSearch >> ranges: aTextRanges [
+	"Take ranges of another size, before the first scorer is made."
+
+	ranges := aTextRanges
+]
+
 { #category : 'private' }
 TextSearch >> readPlacesOf: aPostings among: numbers do: aBlock [
 	"Evaluate aBlock with the index of a document in numbers, and the places of the word in it. Both are in the order of the documents."
@@ -286,6 +381,79 @@ TextSearch >> scope [
 	^ scope
 ]
 
+{ #category : 'best hits' }
+TextSearch >> scorerOf: aPhrase [
+	"Answer a TextScorer for the documents with aPhrase. How many documents have a phrase of several words is only known when it was searched, and its rarity needs this number. When a prefix or a word with mistakes takes many words, their bounds add up to more than any document has. To read them all at once is then faster."
+
+	| patterns readers |
+	patterns := self patternsOf: aPhrase.
+	(patterns allSatisfy: [ :some | some allSatisfy: [ :each | each slots size = 1 ] ]) ifFalse: [
+		^ self scorerOfFound: aPhrase patterns: patterns ].
+	readers := OrderedCollection new.
+	scope with: patterns do: [ :index :some | self addReadersOf: some in: index to: readers ].
+	(readers isEmpty or: [ readers size > 16 ]) ifTrue: [ ^ self scorerOfFound: aPhrase patterns: patterns ].
+	^ (self scorerOfReaders: readers)
+		  isOptional: (patterns anySatisfy: [ :each | each isEmpty ]);
+		  yourself
+]
+
+{ #category : 'best hits' }
+TextSearch >> scorerOfAll: wanted without: unwanted [
+	"This is intersection:without: with scorers. None of them is void."
+
+	(wanted isEmpty and: [ unwanted isEmpty ]) ifTrue: [ ^ self scorerOfMatches: TextMatches void ].
+	^ TextIntersectionScorer children: wanted unwanted: unwanted ranges: self ranges
+]
+
+{ #category : 'best hits' }
+TextSearch >> scorerOfAny: aCollection [
+	"This is union: with scorers."
+
+	| scorers |
+	scorers := aCollection reject: [ :each | each isVoid ].
+	scorers ifEmpty: [ ^ self scorerOfMatches: TextMatches void ].
+	scorers size = 1 ifTrue: [ ^ scorers first ].
+	^ TextUnionScorer children: scorers ranges: self ranges
+]
+
+{ #category : 'best hits' }
+TextSearch >> scorerOfFound: aPhrase patterns: patterns [
+	"Search the phrase in full, and keep what it finds for matchesOf:."
+
+	| matches |
+	matches := self matchesOfPatterns: patterns.
+	phraseMatches ifNil: [ phraseMatches := IdentityDictionary new ].
+	phraseMatches at: aPhrase put: scope -> matches.
+	^ self scorerOfMatches: matches
+]
+
+{ #category : 'best hits' }
+TextSearch >> scorerOfMatches: aTextMatches [
+	"The scores are all known. This is the way for a part of a question that gives no bound before it is searched in full."
+
+	^ TextFoundScorer matches: aTextMatches ranges: self ranges
+]
+
+{ #category : 'best hits' }
+TextSearch >> scorerOfReaders: readers [
+
+	| size |
+	size := self documentCountOf: readers.
+	^ TextWordScorer
+		  readers: readers asArray
+		  ranking: ranking
+		  rarity: (ranking rarityOf: size among: documents size)
+		  size: size
+		  ranges: self ranges
+]
+
+{ #category : 'best hits' }
+TextSearch >> scorerWithout: aTextScorer [
+
+	aTextScorer isVoid ifTrue: [ ^ aTextScorer ].
+	^ TextComplementScorer unwanted: aTextScorer ranges: self ranges
+]
+
 { #category : 'initialization' }
 TextSearch >> setFields: aCollection contents: anArray documents: aDocumentTable ranking: aRanking [
 
@@ -293,7 +461,6 @@ TextSearch >> setFields: aCollection contents: anArray documents: aDocumentTable
 	contents := anArray.
 	documents := aDocumentTable.
 	ranking := aRanking.
-	accumulator := TextAccumulator new: documents last.
 	scope := 1 to: fields size
 ]
 
@@ -326,14 +493,15 @@ TextSearch >> timeLimit: aDuration [
 TextSearch >> union: aCollection [
 	"Answer the documents of all the matches, each with the sum of its scores."
 
-	| matches |
+	| matches sums |
 	matches := aCollection reject: [ :each | each isVoid ].
 	matches ifEmpty: [ ^ TextMatches void ].
 	matches size = 1 ifTrue: [ ^ matches first ].
+	sums := self accumulator.
 	matches do: [ :each |
 			self checkTime.
-			each documents with: each scores do: [ :document :score | accumulator add: score at: document ] ].
-	^ accumulator takeMatches
+			each documents with: each scores do: [ :document :score | sums add: score at: document ] ].
+	^ sums takeMatches
 		  isOptional: (matches allSatisfy: [ :each | each isOptional ]);
 		  yourself
 ]

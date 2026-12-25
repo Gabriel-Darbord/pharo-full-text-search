@@ -54,6 +54,23 @@ This example removes the page first, because an association that has another
 value is no longer equal to the old one. Use `TextIndex identity` or a key when
 your objects change in this way.
 
+`addAll:` reads many objects, and is quicker than `add:` for each one. It reads
+some objects, then writes them into the index together. The index is the same in
+the end: the same words, positions and order. There are two differences on the
+way:
+
+- Another process finds the new objects a group at a time, a little later than
+  with `add:`. It never finds a part of an object.
+- When an object cannot be read, the error comes as with `add:`, and the objects
+  before it are in the index. They are there when the error has been handled.
+
+```smalltalk
+| index |
+index := TextIndex of: [ :number | (10 / (number - 3)) printString ].
+[ index addAll: (1 to: 5) ] on: ZeroDivide do: [ :error | error return ].
+index size. "2"
+```
+
 The memory of removed objects is given back from time to time. `compact` does
 it at once.
 

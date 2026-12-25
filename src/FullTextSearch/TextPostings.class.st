@@ -106,6 +106,43 @@ TextPostings >> documentsDo: aBlock [
 	lastDocument = 0 ifFalse: [ aBlock value: lastDocument value: lastCount ]
 ]
 
+{ #category : 'enumerating' }
+TextPostings >> documentsFrom: aByteIndex after: aDocument do: aBlock [
+	"Evaluate aBlock with each document that is written after aByteIndex, how many times the word is in it, and the last byte that says so. aDocument is the one written before, or 0. The document that is being filled comes last."
+
+	| index byte value shift document count |
+	index := aByteIndex.
+	document := aDocument.
+	[ index < documentsSize ] whileTrue: [
+			index := index + 1.
+			value := bytes at: index.
+			value > 127 ifTrue: [
+					value := value bitAnd: 127.
+					shift := 7.
+					[
+						index := index + 1.
+						byte := bytes at: index.
+						value := value + ((byte bitAnd: 127) bitShift: shift).
+						shift := shift + 7.
+						byte > 127 ] whileTrue ].
+			document := document + (value bitShift: -1).
+			count := 1.
+			(value bitAnd: 1) = 0 ifFalse: [
+					index := index + 1.
+					count := bytes at: index.
+					count > 127 ifTrue: [
+							count := count bitAnd: 127.
+							shift := 7.
+							[
+								index := index + 1.
+								byte := bytes at: index.
+								count := count + ((byte bitAnd: 127) bitShift: shift).
+								shift := shift + 7.
+								byte > 127 ] whileTrue ] ].
+			aBlock value: document value: count value: index ].
+	lastDocument = 0 ifFalse: [ aBlock value: lastDocument value: lastCount value: documentsSize ]
+]
+
 { #category : 'accessing' }
 TextPostings >> documentsSize [
 
@@ -170,6 +207,46 @@ TextPostings >> readFrom: aReader [
 	documentsSize := aReader readNumber.
 	placesSize := aReader readNumber.
 	bytes := aReader readBytes: self usedSize
+]
+
+{ #category : 'enumerating' }
+TextPostings >> readFrom: aByteIndex to: anotherByteIndex after: aDocument into: documents counts: counts [
+	"Put the documents that are written between two bytes into documents, and how many times the word is in each into counts. aDocument is the one written before, or 0. Answer how many documents there are."
+
+	| index byte value shift document count size |
+	index := aByteIndex.
+	document := aDocument.
+	size := 0.
+	[ index < anotherByteIndex ] whileTrue: [
+			index := index + 1.
+			value := bytes at: index.
+			value > 127 ifTrue: [
+					value := value bitAnd: 127.
+					shift := 7.
+					[
+						index := index + 1.
+						byte := bytes at: index.
+						value := value + ((byte bitAnd: 127) bitShift: shift).
+						shift := shift + 7.
+						byte > 127 ] whileTrue ].
+			document := document + (value bitShift: -1).
+			count := 1.
+			(value bitAnd: 1) = 0 ifFalse: [
+					index := index + 1.
+					count := bytes at: index.
+					count > 127 ifTrue: [
+							count := count bitAnd: 127.
+							shift := 7.
+							[
+								index := index + 1.
+								byte := bytes at: index.
+								count := count + ((byte bitAnd: 127) bitShift: shift).
+								shift := shift + 7.
+								byte > 127 ] whileTrue ] ].
+			size := size + 1.
+			documents at: size put: document.
+			counts at: size put: count ].
+	^ size
 ]
 
 { #category : 'accessing' }

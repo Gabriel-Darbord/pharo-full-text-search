@@ -14,6 +14,9 @@ CodeSearchPresenter open
 Type a question. The list shows the best answers, and the code of the selected
 one is below, with the words in bold. A double click opens the browser.
 
+The list has the best 200 answers. The window also says how many there are in
+all.
+
 The first time, the image reads all its code in the background. The window
 shows how much is done, and answers from what is read so far.
 
@@ -25,6 +28,12 @@ search := CodeSearch onPackages: #( 'Collections-Unordered' ).
 search readAll.
 (search search: 'class:bag name:occurrences') first object. "Bag>>occurrencesOf:"
 ```
+
+When a program needs only the first ten hits of a common word,
+`bestHits: 10 for: 'collection'` is faster. For most questions with several
+words, it takes about as long as `search:`. The window does not use it, because
+it saves no time for 200 hits, and the number of answers would be lost. See
+[Only the best hits](best-hits.md).
 
 `CodeSearch current` is the search over the whole image. `CodeSearch reset`
 forgets it and gives back its memory. It is saved with the image.
