@@ -68,6 +68,13 @@ TextPostings >> documentCount [
 	^ count
 ]
 
+{ #category : 'accessing' }
+TextPostings >> documentLimit [
+	"Answer a number that is not smaller than how many documents have the word. A document takes a byte at least, and the last one is not written yet."
+
+	^ documentsSize + 1
+]
+
 { #category : 'enumerating' }
 TextPostings >> documentsDo: aBlock [
 	"Evaluate aBlock with each document, and how many times the word is in it."
@@ -375,4 +382,24 @@ TextPostings >> writePlace: anInteger [
 			bytes at: bytes size - placesSize + 1 put: (rest bitAnd: 127) + 128.
 			rest := rest bitShift: -7 ].
 	bytes at: bytes size - placesSize + 1 put: rest
+]
+
+{ #category : 'storing' }
+TextPostings >> writePlacesOn: aSegmentWriter numbers: numbers [
+	"Give the places of the documents that have a number in numbers. When this is nil, they all do. The places are bytes from the right to the left, and the last byte of each number is the one under 128."
+
+	| pages index |
+	pages := aSegmentWriter postings.
+	index := bytes size.
+	self documentsDo: [ :document :count |
+			| isWanted rest |
+			isWanted := numbers isNil or: [ (numbers at: document) > 0 ].
+			isWanted ifTrue: [ aSegmentWriter startPlaces ].
+			rest := count.
+			[ rest > 0 ] whileTrue: [
+					| byte |
+					byte := bytes at: index.
+					index := index - 1.
+					isWanted ifTrue: [ pages nextPut: byte ].
+					byte < 128 ifTrue: [ rest := rest - 1 ] ] ]
 ]
