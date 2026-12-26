@@ -63,9 +63,11 @@ TextUnixWriterLock >> free [
 
 { #category : 'locking' }
 TextUnixWriterLock >> lock [
-	"6 asks for a lock that nobody else has, and not to wait for it. 2 opens the file to read and write."
+	"6 asks for a lock that nobody else has, and not to wait for it. 2 opens the file to read and write. Pharo makes the file, and has errors of its own when it cannot open it."
 
-	file ensureCreateFile.
+	[ file ensureCreateFile ]
+		on: Error
+		do: [ ^ self signalCannotOpen ].
 	descriptor := self openFile: (self bytesOf: file) flags: 2 + self closeOnExecFlag.
 	descriptor < 0 ifTrue: [ ^ self signalCannotOpen ].
 	(self lockFile: descriptor operation: 6) = 0 ifFalse: [
