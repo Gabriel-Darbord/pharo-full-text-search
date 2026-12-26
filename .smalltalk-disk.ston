@@ -1,0 +1,13 @@
+SmalltalkCISpec {
+  #loading : [
+    SCIMetacelloLoadSpec {
+      #baseline : 'FullTextSearch',
+      #directory : 'src',
+      #load : [ 'Checks' ],
+      #platforms : [ #pharo ]
+    }
+  ],
+  #testing : {
+    #classes : [ #TextDiskCheck ]
+  }
+}

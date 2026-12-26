@@ -34,6 +34,12 @@ TextScoresFile class >> named: aString texts: aCollection analyzer: anAnalyzer [
 ]
 
 { #category : 'private' }
+TextScoresFile >> addNumbersTo: anInteger [
+
+	index addAll: (1 to: anInteger)
+]
+
+{ #category : 'private' }
 TextScoresFile >> analyzer [
 
 	^ index fields first analyzer
@@ -52,6 +58,12 @@ TextScoresFile >> answer: aCollection [
 	self writeBestHitsOf: queries to: 'low.bin' with: TextLowBoundSearch
 ]
 
+{ #category : 'comparing' }
+TextScoresFile >> bytesIn: aString [
+
+	^ (self referenceTo: aString) binaryReadStreamDo: [ :stream | stream upToEnd ]
+]
+
 { #category : 'private' }
 TextScoresFile >> bytesOf: anAnswer [
 
@@ -65,11 +77,19 @@ TextScoresFile >> bytesOf: anAnswer [
 	^ bytes
 ]
 
+{ #category : 'comparing' }
+TextScoresFile >> differencesWith: aTextScoresFile [
+	"Answer the names of the files that have other bytes. The search that is wrong on purpose is wrong in its own way."
+
+	^ #( 'texts.txt' 'questions.txt' 'scores.bin' 'best.bin' ) reject: [ :each |
+		  (self bytesIn: each) = (aTextScoresFile bytesIn: each) ]
+]
+
 { #category : 'private' }
 TextScoresFile >> file: aString [
 	"Answer an empty file, as a stream does not shorten one that is there."
 
-	^ (FullTextSearchChecks results / (String streamContents: [ :stream | stream << name << '-' << aString ]))
+	^ (self referenceTo: aString)
 		  ensureDelete;
 		  yourself
 ]
@@ -78,6 +98,12 @@ TextScoresFile >> file: aString [
 TextScoresFile >> index [
 
 	^ index
+]
+
+{ #category : 'private' }
+TextScoresFile >> newIndex [
+
+	^ TextIndex new
 ]
 
 { #category : 'private' }
@@ -92,17 +118,28 @@ TextScoresFile >> queryOf: aString [
 { #category : 'writing' }
 TextScoresFile >> readTexts: aCollection analyzer: anAnalyzer [
 
-	index := TextIndex new
-		         field: #text of: [ :number | aCollection at: number ] analyzer: anAnalyzer;
-		         addAll: (1 to: aCollection size);
-		         yourself.
+	index := self newIndex.
+	index field: #text of: [ :number | self textAt: number in: aCollection ] analyzer: anAnalyzer.
+	self addNumbersTo: aCollection size.
 	self writeWordsOf: aCollection to: 'texts.txt'
+]
+
+{ #category : 'private' }
+TextScoresFile >> referenceTo: aString [
+
+	^ FullTextSearchChecks results / (String streamContents: [ :stream | stream << name << '-' << aString ])
 ]
 
 { #category : 'initialization' }
 TextScoresFile >> setName: aString [
 
 	name := aString
+]
+
+{ #category : 'private' }
+TextScoresFile >> textAt: anInteger in: aCollection [
+
+	^ aCollection at: anInteger
 ]
 
 { #category : 'private' }

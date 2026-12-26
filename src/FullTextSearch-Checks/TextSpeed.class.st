@@ -5,10 +5,11 @@ I measure how long an index takes to read many texts and to answer questions, an
 TextSpeed imageMethods report.
 TextSpeed randomTexts report.
 TextSpeed evenTexts report.
-TextSpeed codeSearch reportWords
+TextSpeed codeSearch reportWords.
+TextSpeed randomTexts reportDisk
 ```
 
-`report` shows for each group of questions the median and the time under which 95 of 100 questions are. `reportStages` shows where the time of a question goes. `reportLeftOut` shows how many scores and blocks a search for the best hits leaves out. `reportWords` compares `search:limit:` and `bestHits:for:` for questions of 1 to 20 common words, with 10 and with 200 hits. The numbers depend on the machine, so no check reads them.
+`report` shows for each group of questions the median and the time under which 95 of 100 questions are. `reportStages` shows where the time of a question goes. `reportLeftOut` shows how many scores and blocks a search for the best hits leaves out. `reportWords` compares `search:limit:` and `bestHits:for:` for questions of 1 to 20 common words, with 10 and with 200 hits. `reportDisk` measures an index on disk beside the one in memory. The numbers depend on the machine, so no check reads them.
 
 questions: associations from the name of a group to its questions. To the groups that I am given, I add `common`, with the most common words of the index.
 index: the index of the texts. Their numbers are its keys.
@@ -131,6 +132,25 @@ TextSpeed >> addCommonQuestions [
 ]
 
 { #category : 'private' }
+TextSpeed >> addFieldTo: anIndex [
+	"An analyzer remembers words. This one has seen none, so the first index is no slower than the next ones. A number that is too high has the text of a lower one."
+
+	^ anIndex
+		  field: #text of: [ :number | texts atWrap: number ] analyzer: (analyzer copy
+				   forgetWords;
+				   yourself);
+		  yourself
+]
+
+{ #category : 'private' }
+TextSpeed >> addTexts: numbers [
+
+	index
+		addAll: numbers;
+		commit
+]
+
+{ #category : 'private' }
 TextSpeed >> analyze: aQuery [
 	"Do what the search does later, and answer aQuery."
 
@@ -173,14 +193,18 @@ TextSpeed >> index: aTextIndex [
 ]
 
 { #category : 'private' }
-TextSpeed >> newIndex [
-	"An analyzer remembers words. This one has seen none, so the first index is no slower than the next ones."
+TextSpeed >> millisecondsOf: aBlock [
 
-	^ TextIndex new
-		  field: #text of: [ :number | texts at: number ] analyzer: (analyzer copy
-				   forgetWords;
-				   yourself);
-		  yourself
+	| start |
+	start := Time microsecondClockValue.
+	aBlock value.
+	^ Time microsecondClockValue - start / 1000.0
+]
+
+{ #category : 'private' }
+TextSpeed >> newIndex [
+
+	^ self addFieldTo: TextIndex new
 ]
 
 { #category : 'private' }
@@ -243,8 +267,65 @@ TextSpeed >> report [
 			  self time: [ index openFrom: file ] as: 'open' on: stream.
 			  self addCommonQuestions.
 			  self writeTexts.
-			  questions do: [ :group | self timeQuestions: group value as: group key on: stream ].
-			  self timeOtherQuestionsOn: stream ]
+			  self timeAllQuestionsOn: stream ]
+]
+
+{ #category : 'measuring' }
+TextSpeed >> reportDisk [
+	"Answer a line for each measure of the index in memory, and then of an index on disk with the same texts."
+
+	| directory |
+	self readTexts.
+	directory := FullTextSearchChecks results / (name , '-on-disk').
+	directory
+		ensureDeleteAll;
+		ensureCreateDirectory.
+	^ [
+		  String streamContents: [ :stream |
+				  self reportMemoryIn: directory on: stream.
+				  self reportDiskIn: directory on: stream ] ] ensure: [
+			  index := nil.
+			  directory ensureDeleteAll ]
+]
+
+{ #category : 'private' }
+TextSpeed >> reportDiskIn: aDirectory on: aStream [
+	"The index is opened with a tenth of the texts too, to see what this time depends on."
+
+	| folder tenth before |
+	folder := aDirectory / 'disk'.
+	tenth := texts size // 10.
+	before := self usedMemory.
+	index := nil.
+	before := before - self usedMemory.
+	aStream cr << 'memory: ' << before printString << ' bytes'.
+	aStream
+		cr;
+		cr;
+		<< ('{1}: {2} texts, on disk' format: {
+						 name.
+						 texts size }).
+	before := self usedMemory.
+	index := self addFieldTo: TextDiskIndex new.
+	index openOn: folder.
+	self addTexts: (1 to: tenth).
+	self timeOpeningOf: folder on: aStream.
+	self
+		time: [
+				1 to: 9 do: [ :each | self addTexts: (each * tenth + 1 to: each + 1 * tenth) ].
+				index waitForMerges ]
+		as: 'build the other nine tenths, with a commit for each'
+		on: aStream.
+	self writeSizeOf: folder on: aStream.
+	self timeOpeningOf: folder on: aStream.
+	self timeAllQuestionsOn: aStream.
+	aStream cr << 'memory: ' << (self usedMemory - before) printString << ' bytes'.
+	self timeAddingAndSaving: [ index commit ] on: aStream.
+	self time: [ index waitForMerges ] as: 'wait for merges' on: aStream.
+	self writeSizeOf: folder on: aStream.
+	self time: [ index compact ] as: 'compact' on: aStream.
+	self writeSizeOf: folder on: aStream.
+	index close
 ]
 
 { #category : 'measuring' }
@@ -296,6 +377,21 @@ TextSpeed >> reportLeftOutOf: aCollection on: aStream [
 			 blocks.
 			 ((self part: 0.5 of: shares) * 100 printShowingDecimalPlaces: 1).
 			 ((self part: 0.05 of: shares) * 100 printShowingDecimalPlaces: 1) })
+]
+
+{ #category : 'private' }
+TextSpeed >> reportMemoryIn: aDirectory on: aStream [
+
+	| file |
+	file := aDirectory / 'memory.index'.
+	aStream << ('{1}: {2} texts, in memory' format: {
+			 name.
+			 texts size }).
+	self time: [ index saveTo: file ] as: 'save' on: aStream.
+	aStream cr << 'file: ' << file size printString << ' bytes'.
+	self time: [ index openFrom: file ] as: 'open' on: aStream.
+	self timeAllQuestionsOn: aStream.
+	self timeAddingAndSaving: [ index saveTo: file ] on: aStream
 ]
 
 { #category : 'measuring' }
@@ -397,6 +493,30 @@ TextSpeed >> time: aBlock as: aString on: aStream [
 ]
 
 { #category : 'private' }
+TextSpeed >> timeAddingAndSaving: aBlock on: aStream [
+	"Add 1,000 new texts ten times, and then one text ten times. aBlock makes sure that they are not lost."
+
+	#( 1000 1 ) do: [ :count |
+			| adding saving |
+			adding := OrderedCollection new.
+			saving := OrderedCollection new.
+			10 timesRepeat: [
+					| last |
+					last := index size.
+					adding add: (self millisecondsOf: [ index addAll: (last + 1 to: last + count) ]).
+					saving add: (self millisecondsOf: aBlock) ].
+			aStream cr << 'add ' << count printString << ': ' << (self summaryOf: adding).
+			aStream cr << 'save or commit it: ' << (self summaryOf: saving) ]
+]
+
+{ #category : 'private' }
+TextSpeed >> timeAllQuestionsOn: aStream [
+
+	questions do: [ :group | self timeQuestions: group value as: group key on: aStream ].
+	self timeOtherQuestionsOn: aStream
+]
+
+{ #category : 'private' }
 TextSpeed >> timeBuildsOn: aStream [
 	"Make the index in two ways, and before that only its words."
 
@@ -423,6 +543,17 @@ TextSpeed >> timeOf: aBlock [
 		now := Time microsecondClockValue.
 		now - start < 20000 ] whileTrue.
 	^ now - start / 1000.0 / count
+]
+
+{ #category : 'private' }
+TextSpeed >> timeOpeningOf: aFolder on: aStream [
+	"The index is open before and after this."
+
+	| times |
+	times := (1 to: 20) collect: [ :each |
+			         index close.
+			         self millisecondsOf: [ index openOn: aFolder ] ].
+	aStream cr << 'open with ' << index size printString << ' texts: ' << (self summaryOf: times)
 ]
 
 { #category : 'private' }
@@ -478,6 +609,14 @@ TextSpeed >> usedMemory [
 
 	3 timesRepeat: [ Smalltalk garbageCollect ].
 	^ Smalltalk vm oldSpace - Smalltalk vm freeOldSpaceSize
+]
+
+{ #category : 'private' }
+TextSpeed >> writeSizeOf: aFolder on: aStream [
+
+	aStream cr << ('files: {1}, {2} bytes' format: {
+			 aFolder files size.
+			 (aFolder files inject: 0 into: [ :sum :each | sum + each size ]) })
 ]
 
 { #category : 'private' }

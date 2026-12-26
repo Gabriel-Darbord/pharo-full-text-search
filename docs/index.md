@@ -1,7 +1,9 @@
 # The index
 
 A `TextIndex` holds objects. It reads the texts of an object with blocks, and
-keeps the words and their places. It does not keep the texts.
+keeps the words and their places. It does not keep the texts. All of it is in
+memory. [The index on disk](disk-index.md) has the same messages, and its words
+are in files.
 
 ## Fields
 

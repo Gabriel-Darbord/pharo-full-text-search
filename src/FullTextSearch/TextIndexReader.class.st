@@ -20,6 +20,13 @@ Class {
 	#tag : 'Storage'
 }
 
+{ #category : 'keys' }
+TextIndexReader class >> keyIn: aByteArray [
+	"Answer the key that TextIndexWriter class>>bytesOfKey: wrote."
+
+	^ self new readKeyIn: aByteArray
+]
+
 { #category : 'instance creation' }
 TextIndexReader class >> on: aByteArray [
 
@@ -73,6 +80,16 @@ TextIndexReader >> readKey [
 ]
 
 { #category : 'reading' }
+TextIndexReader >> readKeyIn: aByteArray [
+	"There is no start of a file, and no checksum."
+
+	bytes := aByteArray.
+	position := 0.
+	end := bytes size.
+	^ self readKey
+]
+
+{ #category : 'reading' }
 TextIndexReader >> readNumber [
 
 	| byte number shift |
@@ -116,13 +133,13 @@ TextIndexReader >> setBytes: aByteArray [
 	"Look at the start and the checksum before the rest is read."
 
 	| magic |
-	magic := TextIndexWriter magic.
+	magic := self writerClass magic.
 	bytes := aByteArray.
-	(bytes beginsWith: magic) ifFalse: [ TextIndexFileError signal: 'This is no file of an index' ].
+	(bytes beginsWith: magic) ifFalse: [ self signalNoIndex ].
 	end := bytes size - 4.
 	(end > magic size and: [ (TextIndexWriter checksumOf: bytes to: end) = (bytes last: 4) ]) ifFalse: [ self signalDamage ].
 	position := magic size.
-	self readByte = TextIndexWriter version ifFalse: [
+	self readByte = self writerClass version ifFalse: [
 		TextIndexFileError signal: 'The file was written by another version of FullTextSearch' ]
 ]
 
@@ -130,4 +147,17 @@ TextIndexReader >> setBytes: aByteArray [
 TextIndexReader >> signalDamage [
 
 	TextIndexFileError signal: 'The file of the index is damaged'
+]
+
+{ #category : 'private' }
+TextIndexReader >> signalNoIndex [
+
+	TextIndexFileError signal: 'This is no file of an index'
+]
+
+{ #category : 'private' }
+TextIndexReader >> writerClass [
+	"Answer the class that wrote the bytes."
+
+	^ TextIndexWriter
 ]

@@ -38,7 +38,7 @@ Then run the test classes of the package in the image. They read
 comparisons that are in Python:
 
 ```
-python checks/scores.py random cranfield
+python checks/scores.py random random-disk cranfield cranfield-disk
 python checks/cranfield.py
 ```
 
@@ -49,6 +49,7 @@ python checks/cranfield.py
 | `TextRandomCheck` | the answers to random questions with those of a slow and simple search, which reads every text again; an index after random changes with a new index; damaged files |
 | `TextScoresCheck` | the scores of random questions with those of [bm25s](https://github.com/xhluca/bm25s) |
 | `CranfieldCheck` | the scores for the Cranfield collection with those of bm25s, and how good the answers are beside [Tantivy](https://github.com/quickwit-oss/tantivy) |
+| `TextDiskCheck` | the index on disk with the one in memory: see [below](#the-index-on-disk) |
 
 `checks/scores.py` puts the scores of bm25s in order itself, and compares the
 best 1, 10 and 100 hits too. It also reads the answers of a search that is wrong
@@ -62,6 +63,46 @@ comparison is about the index and the scores, and not about how a text is cut.
 
 The random numbers start from a fixed number. A run on one version of Pharo is
 the same each time.
+
+## The index on disk
+
+`TextScoresCheck` and `CranfieldCheck` write the scores two times, from the
+index in memory and from one on disk. The two files must have the same bytes, so
+the hits, their order and every bit of the scores are the same. `scores.py`
+compares both with bm25s. The index on disk was made in ten commits, with other
+documents that were removed again.
+
+`TextDiskCheck` makes 5,000 random changes, with commits, merges and new
+openings between them, and compares the answers with those of an index in memory.
+It changes or cuts bytes in 2,000 files. Each time, the answers must be right, or
+a `TextIndexFileError` must name the file. Then it puts faults in the
+code: a removed document comes back after a merge, a commit is without its last
+write, a commit forgets the removed documents, and the scores count the wrong
+number of documents. The comparison has to find each of them.
+
+Some checks need processes that die, or several at the same time.
+`checks/disk.py` starts them. It needs a virtual machine, and an image in which
+the group `Checks` is loaded:
+
+```
+python checks/disk.py kills faults readers large --vm path/to/pharo --image path/to/Pharo.image
+```
+
+- `kills` ends a process at 300 random moments of its changes, commits and
+  merges. Each time, the next process must find the last commit that was
+  complete, or the one that was under way, and all of it. It prints how many
+  kills hit a commit, a merge, and so on.
+- `faults` does the same with a commit that is written in two parts under its
+  last name. It must find mistakes.
+- `readers` has one process that writes and three that search, for five minutes.
+  Every answer must belong to one commit. Another process tries to write from
+  time to time, and must be refused.
+- `large` builds an index that is five times as large as the memory that the
+  virtual machine may take, searches in it, and prints the highest memory. It
+  takes some minutes and some space on the disk.
+
+A kill ends the process, not the computer. The writer waits for the disk at each
+step of a commit, but no check here takes the power away.
 
 ## How good the answers are
 
@@ -84,7 +125,8 @@ With the group `Checks`, evaluate these lines:
 TextSpeed imageMethods report.
 TextSpeed randomTexts report.
 TextSpeed evenTexts report.
-TextSpeed codeSearch reportWords
+TextSpeed codeSearch reportWords.
+TextSpeed randomTexts reportDisk
 ```
 
 Each of the first three builds an index and answers a report. It has the time
@@ -118,6 +160,10 @@ leaves out, how many of its answers are wrong, which must be 0, and how much
 memory the blocks take. The numbers for `randomTexts` and `evenTexts` are the
 same on each machine. The methods are not the same in each image.
 
+`reportDisk` measures the index in memory, and then one on disk with the same
+texts: to open it with a tenth of the texts and with all, to answer the
+questions, to add 1,000 texts and one text, to commit, and to merge.
+
 The other numbers depend on the machine, so no check has a limit for them.
 
 ## On GitHub
@@ -128,4 +174,5 @@ runs the same on the version of Pharo that is in development, and it runs the
 Cranfield comparison, because that download comes from another server. A merge
 does not wait for these.
 
-All of them run on Linux.
+All of them run on Linux. `large` runs only by hand. On Windows, where an open
+file cannot be deleted, the checks run by hand too.
