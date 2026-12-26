@@ -6,7 +6,7 @@ The part of a commit never changes. A writer that removes documents makes a new 
 alive: a byte for each document, 1 when it counts and 0 when it is removed. It is nil when none is removed. When the index is opened, the file is read as soon as somebody asks.
 size: how many documents count.
 totals: for each field, the sum of the lengths of the texts that count.
-removedNumber, removedId: the number and the id of the file that says which documents are removed, or 0 and 0 when there is none.
+removedNumber, removedId: the number and the id of the file that says which documents are removed, or 0 and 0 when there is none. The number is that of the commit that wrote the file.
 isChanged: true when documents were removed since the last commit.
 "
 Class {
@@ -234,12 +234,12 @@ TextDiskPart >> writeOn: aWriter [
 ]
 
 { #category : 'storing' }
-TextDiskPart >> writeRemoved [
-	"Write which documents are removed to a new file. The last commit keeps its own."
+TextDiskPart >> writeRemoved: aCommitNumber [
+	"Write which documents are removed to a new file, for the commit with that number. The last commit keeps its own. A merge can make two parts of one segment, one for the last commit and one for the next, so the name has the number of the commit: two commits never write the same file."
 
 	| writer byte |
 	isChanged ifFalse: [ ^ self ].
-	removedNumber := removedNumber + 1.
+	removedNumber := aCommitNumber.
 	removedId := TextPageWriter newId.
 	writer := TextPageWriter on: self removedReference id: removedId.
 	[

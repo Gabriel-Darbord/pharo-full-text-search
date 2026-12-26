@@ -155,6 +155,9 @@ second close.
 The operating system keeps this lock. When the image of the writer dies, the
 lock is free at once, and nobody has to delete a file.
 
+When `writer.lock` cannot be opened for another reason, for example because it
+is read-only, a plain `TextIndexError` names the file.
+
 Any number of others can search with `openToReadOn:`. A reader keeps the commit
 that it opened, also when the writer commits and merges. `refresh` goes to the
 last commit, and tells whether it is a new one:

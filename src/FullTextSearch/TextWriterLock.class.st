@@ -66,6 +66,13 @@ TextWriterLock >> setFile: aFileReference [
 ]
 
 { #category : 'private' }
+TextWriterLock >> signalCannotOpen [
+	"No other writer is the reason."
+
+	^ TextIndexError signal: ('The file {1} cannot be opened to write' format: { file fullName })
+]
+
+{ #category : 'private' }
 TextWriterLock >> signalLocked [
 
 	^ TextIndexLockedError signal:

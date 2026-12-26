@@ -10,10 +10,11 @@ use the index.
 | `commit-41.new` | a commit that is not complete. Nobody reads it |
 | `segment-12.index` | the lengths of the texts, the words, and the keys of the segment 12 |
 | `segment-12.postings` | in which documents each word is, and at which places |
-| `segment-12-3.removed` | which documents of the segment 12 are removed. The 3 grows with each commit that removes some |
+| `segment-12-38.removed` | which documents of the segment 12 are removed. The commit 38 wrote it |
 | `writer.lock` | nothing. The writer has it open and locked |
 
-No file changes after it is complete. A new state is made of new files.
+No file of a commit changes after it is complete. A new state is made of new
+files, and a new file never takes the name of one that the last commit needs.
 
 ## A commit
 

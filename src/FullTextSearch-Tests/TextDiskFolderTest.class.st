@@ -47,6 +47,18 @@ TextDiskFolderTest >> testLock [
 ]
 
 { #category : 'tests' }
+TextDiskFolderTest >> testLockThatCannotBeOpened [
+	"No other writer is there, and the error does not speak of one. A directory in the place of the file does this on each system."
+
+	(folder / 'writer.lock') ensureCreateDirectory.
+	self
+		should: [ self newIndex openOn: folder ]
+		raise: TextIndexError
+		whoseDescriptionIncludes: 'writer.lock cannot be opened to write'
+		description: 'the file is the reason'
+]
+
+{ #category : 'tests' }
 TextDiskFolderTest >> testRandomChanges [
 
 	self assertEmpty: ((TextRandomDiskChanges seed: 1 in: folder) mistakesIn: 200)

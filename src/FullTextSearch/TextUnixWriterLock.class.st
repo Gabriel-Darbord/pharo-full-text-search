@@ -67,7 +67,7 @@ TextUnixWriterLock >> lock [
 
 	file ensureCreateFile.
 	descriptor := self openFile: (self bytesOf: file) flags: 2 + self closeOnExecFlag.
-	descriptor < 0 ifTrue: [ ^ TextIndexError signal: ('The file {1} cannot be opened to write' format: { file fullName }) ].
+	descriptor < 0 ifTrue: [ ^ self signalCannotOpen ].
 	(self lockFile: descriptor operation: 6) = 0 ifFalse: [
 			self free.
 			self signalLocked ]

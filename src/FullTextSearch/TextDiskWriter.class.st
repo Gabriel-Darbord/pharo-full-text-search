@@ -479,12 +479,13 @@ TextDiskWriter >> writeAll: readings [
 TextDiskWriter >> writeCommitOf: someParts [
 	"Answer the parts that have a document. Whatever happens before the file of the commit has its name, the last commit stays as it is."
 
-	| used commit |
+	| used number commit |
 	used := someParts select: [ :each | each size > 0 ].
-	used do: [ :each | each writeRemoved ].
+	number := folder commitNumbers first + 1.
+	used do: [ :each | each writeRemoved: number ].
 	commit := TextDiskCommit
 		          in: folder
-		          number: folder commitNumbers first + 1
+		          number: number
 		          segmentNumber: segmentNumber
 		          fields: index signatures
 		          parts: used.

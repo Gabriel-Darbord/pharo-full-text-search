@@ -74,11 +74,17 @@ documents that were removed again.
 
 `TextDiskCheck` makes 5,000 random changes, with commits, merges and new
 openings between them, and compares the answers with those of an index in memory.
+With other changes it opens the folder again at each moment at which the image
+could die: before a commit gets its name, after it, and after each file that is
+deleted. The last commit must be there, and all of it. Some of these commits
+fail, as on a full disk, and the writer goes on after that.
+
 It changes or cuts bytes in 2,000 files. Each time, the answers must be right, or
 a `TextIndexFileError` must name the file. Then it puts faults in the
 code: a removed document comes back after a merge, a commit is without its last
-write, a commit forgets the removed documents, and the scores count the wrong
-number of documents. The comparison has to find each of them.
+write, a commit forgets the removed documents, a commit writes again a file that
+the last one needs, and the scores count the wrong number of documents. The
+check has to find each of them.
 
 Some checks need processes that die, or several at the same time.
 `checks/disk.py` starts them. It needs a virtual machine, and an image in which

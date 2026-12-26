@@ -5,14 +5,14 @@ I am the directory of an index on disk. I know the names of its files, and I am 
 | folder |
 folder := TextIndexFolder on: FileSystem memory root / 'notes'.
 (folder segmentFile: 12 kind: 'index') basename. ""'segment-12.index'""
-(folder removedFile: 3 of: 12) basename. ""'segment-12-3.removed'""
+(folder removedFile: 38 of: 12) basename. ""'segment-12-38.removed'""
 (folder commitFile: 40) basename. ""'commit-40'""
 folder commitNumbers. ""#()""
 ```
 
 - `commit-40` says which files make the index. The one with the highest number counts. It is written as `commit-40.new`, and gets its name when it is whole.
 - `segment-12.index` and `segment-12.postings` have a part of the documents.
-- `segment-12-3.removed` says which documents of the segment 12 are removed.
+- `segment-12-38.removed` says which documents of the segment 12 are removed. The commit 38 wrote it.
 - `writer.lock` is locked by the image that writes. The file stays there, only the lock counts.
 
 I leave all other files of the directory alone.

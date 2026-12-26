@@ -288,6 +288,25 @@ TextDiskIndexTest >> testErrorInAText [
 ]
 
 { #category : 'tests' }
+TextDiskIndexTest >> testFilesOfTheLastCommitStay [
+	"A merge ends while a removal is in the last commit, and another one is not. Until the next commit is there, the last one needs its files as they are."
+
+	| index removed |
+	index := self filledIndex.
+	index writer mergeAllAround: [
+			index
+				remove: 'old fonts';
+				commit;
+				remove: self texts last ].
+	removed := folder childNames select: [ :each | each endsWith: '.removed' ].
+	self assert: removed size equals: 1.
+	index commit.
+	self deny: (folder childNames includes: removed first).
+	self assert: (folder childNames count: [ :each | each endsWith: '.removed' ]) equals: 1.
+	self assert: self reader size equals: self texts size - 2
+]
+
+{ #category : 'tests' }
 TextDiskIndexTest >> testHit [
 	"A hit has all that it has in a TextIndex."
 

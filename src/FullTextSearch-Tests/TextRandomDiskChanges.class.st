@@ -75,7 +75,7 @@ TextRandomDiskChanges >> changeDuringMerge [
 	index waitForMerges.
 	index writer mergeAllAround: [
 			5 timesRepeat: [ self change ].
-			index commit.
+			self commit.
 			5 timesRepeat: [ self change ] ].
 	self compareWithReader
 ]
@@ -86,10 +86,22 @@ TextRandomDiskChanges >> chooseFrom: anArray [
 	^ anArray atRandom: questions random
 ]
 
+{ #category : 'changing' }
+TextRandomDiskChanges >> commit [
+
+	index commit
+]
+
 { #category : 'accessing' }
 TextRandomDiskChanges >> commitCount [
 
 	^ commitCount
+]
+
+{ #category : 'changing' }
+TextRandomDiskChanges >> compact [
+
+	index compact
 ]
 
 { #category : 'comparing' }
@@ -132,13 +144,12 @@ TextRandomDiskChanges >> maintain [
 	| number |
 	number := questions random nextInteger: 1000.
 	number > 100 ifTrue: [ ^ self ].
-	number <= 5 ifTrue: [ index compact ].
+	number <= 5 ifTrue: [ self compact ].
 	(number between: 6 and: 20) ifTrue: [
-			index
-				commit;
-				waitForMerges ].
+			self commit.
+			index waitForMerges ].
 	(number between: 21 and: 30) ifTrue: [ self changeDuringMerge ].
-	number > 20 ifTrue: [ index commit ].
+	number > 20 ifTrue: [ self commit ].
 	(number between: 31 and: 40) ifTrue: [
 			index close.
 			self open ].
@@ -154,9 +165,8 @@ TextRandomDiskChanges >> mistakesIn: anInteger [
 				self
 					change;
 					maintain ].
-		index
-			commit;
-			verify.
+		self commit.
+		index verify.
 		self compare ] ensure: [ index close ].
 	^ mistakes asArray
 ]
