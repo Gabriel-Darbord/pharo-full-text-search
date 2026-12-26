@@ -372,11 +372,17 @@ def check_large(image, options, directory):
         f"megabytes: {options.megabytes}) runUntil: {options.megabytes * 5}"
     )
     lines = []
+    refused = 0
     try:
         while (line := process.next_line(3600)) is not None:
+            if "MaxOldSpaceSize reached" in line:
+                # The virtual machine says so, collects the garbage, and goes on.
+                refused += 1
+                continue
             lines.append(line)
             print("large:", line[:500], flush=True)
         process.process.wait()
+        print(f"large: the limit was reached {refused} times")
         print(
             f"large: {process.highest_memory() / 2**20:.0f} MB of real memory at most",
             flush=True,
