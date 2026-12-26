@@ -1,6 +1,9 @@
 # Files
 
-An index can be saved to a file and opened again. No text is read again.
+An index in memory can be saved to a file and opened again. No text is read
+again. `saveTo:` always writes the whole index, and `openFrom:` reads all of it.
+When this takes too long, or when the index is too large for the memory, take
+[the index on disk](disk-index.md). It can also be made from such a file.
 
 ```smalltalk
 | newIndex index file |

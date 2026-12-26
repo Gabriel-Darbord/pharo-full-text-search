@@ -48,7 +48,19 @@ jobs:
       smalltalk: '["Pharo64-13", "Pharo64-14"]'
       download: snowball
       config: .smalltalk-checks.ston
-      compare: python checks/scores.py random
+      compare: python checks/scores.py random random-disk
+
+  # The index on disk, with processes that are killed and others that search
+  # while one writes.
+  disk:
+    name: Disk
+    needs: changes
+    if: needs.changes.outputs.checks == 'true'
+    uses: ./.github/workflows/checks.yml
+    with:
+      smalltalk: '["Pharo64-13", "Pharo64-14"]'
+      config: .smalltalk-disk.ston
+      compare: python checks/disk.py kills faults readers
 
   # The one check to require: it passes when every job above passed, or was
   # skipped because the change touches nothing it reads. A skipped matrix job
@@ -56,7 +68,7 @@ jobs:
   # would wait forever.
   gate:
     name: All jobs passed
-    needs: [changes, tests, checks]
+    needs: [changes, tests, checks, disk]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

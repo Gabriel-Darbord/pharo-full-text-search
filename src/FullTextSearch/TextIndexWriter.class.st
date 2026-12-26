@@ -31,6 +31,16 @@ Class {
 	#tag : 'Storage'
 }
 
+{ #category : 'keys' }
+TextIndexWriter class >> bytesOfKey: anObject [
+	"Answer the bytes that writeKey: writes. An object that cannot be a key in a file gives a TextIndexError."
+
+	^ self new
+		  beEmpty;
+		  writeKey: anObject;
+		  bytes
+]
+
 { #category : 'accessing' }
 TextIndexWriter class >> checksumOf: bytes to: anInteger [
 	"Answer the CRC-32 of the first bytes, as 4 bytes, the low one first."
@@ -44,6 +54,13 @@ TextIndexWriter class >> checksumOf: bytes to: anInteger [
 	^ (1 to: 4) collect: [ :each | checksum byteAt: each ] as: ByteArray
 ]
 
+{ #category : 'keys' }
+TextIndexWriter class >> hashOfKey: anObject [
+	"Answer a number of 28 bits. Two keys that are equal have the same one. A symbol is equal to the string with the same characters, so it counts as this string."
+
+	^ ByteArray hashBytes: (self bytesOfKey: (self stringsIn: anObject)) startingWith: 0
+]
+
 { #category : 'accessing' }
 TextIndexWriter class >> magic [
 	"The high byte and the line ends show a file that something copied as a text."
@@ -51,11 +68,33 @@ TextIndexWriter class >> magic [
 	^ #[ 16r89 70 84 83 13 10 26 10 ]
 ]
 
+{ #category : 'private' }
+TextIndexWriter class >> stringsIn: anObject [
+
+	anObject isSymbol ifTrue: [ ^ anObject asString ].
+	anObject isArray ifTrue: [ ^ anObject collect: [ :each | self stringsIn: each ] ].
+	^ anObject
+]
+
 { #category : 'accessing' }
 TextIndexWriter class >> version [
 	"Change it when the bytes change their meaning."
 
 	^ 1
+]
+
+{ #category : 'initialization' }
+TextIndexWriter >> beEmpty [
+	"Leave out the start of a file."
+
+	stream := WriteStream on: (ByteArray new: 32)
+]
+
+{ #category : 'accessing' }
+TextIndexWriter >> bytes [
+	"Answer what I wrote until now, without a checksum."
+
+	^ stream contents
 ]
 
 { #category : 'accessing' }

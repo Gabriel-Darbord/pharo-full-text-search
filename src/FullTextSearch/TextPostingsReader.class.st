@@ -75,6 +75,14 @@ TextPostingsReader >> next [
 ]
 
 { #category : 'reading' }
+TextPostingsReader >> nextFrom: aDocument [
+	"Go to the next document that is not before aDocument. Tell whether there is one."
+
+	[ self next ] whileTrue: [ document >= aDocument ifTrue: [ ^ true ] ].
+	^ false
+]
+
+{ #category : 'reading' }
 TextPostingsReader >> places [
 	"Answer the places of the word in the document."
 

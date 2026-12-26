@@ -366,11 +366,13 @@ TextSearch >> readPlacesOf: aPostings among: numbers do: aBlock [
 	| reader index |
 	reader := aPostings reader.
 	index := 1.
-	[ index <= numbers size and: [ reader next ] ] whileTrue: [
+	[ index <= numbers size and: [ reader nextFrom: (numbers at: index) ] ] whileTrue: [
 			[ index <= numbers size and: [ (numbers at: index) < reader document ] ] whileTrue: [
 					index := index + 1.
 					index \\ 1000 = 0 ifTrue: [ self checkTime ] ].
-			(index <= numbers size and: [ (numbers at: index) = reader document ]) ifTrue: [ aBlock value: index value: reader places ] ].
+			(index <= numbers size and: [ (numbers at: index) = reader document ]) ifTrue: [
+					aBlock value: index value: reader places.
+					index := index + 1 ] ].
 	self checkTime
 ]
 

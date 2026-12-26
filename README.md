@@ -6,9 +6,10 @@
 Full-text search for Pharo: find objects and documents by the words in their
 texts, with the best answers first.
 
-It is written in Pharo only. The index lives in the image, beside your objects,
-and there is no server and no library to install. You can add, change and
-remove an object at any time, and save the index to a file.
+It is written in Pharo only, and there is no server and no library to install.
+You can add, change and remove an object at any time. The index lives in the
+image, beside your objects, or in a folder on the disk when it is too large for
+the memory.
 
 ## Example
 
@@ -32,6 +33,11 @@ hit excerpt markedFrom: '[' to: ']'. "'A [TrueType font] is a file with many [ta
 
 `Reading`, `read` and `reads` count as one word, because the index keeps their
 stem. `hit explain` says how the score of a hit came to be.
+
+For an index on disk, put `TextDiskIndex` in the place of `TextIndex`, open it
+in a folder with `openOn:`, and send `commit` after the changes.
+[The index on disk](docs/disk-index.md) has examples, and says when to take
+which.
 
 ## Load
 
@@ -66,13 +72,12 @@ CodeSearch current search: 'comment:"hash table" OR name:grow'
 
 ## What it does not cover
 
-- The whole index is in memory. An index that is larger than the memory needs
-  another program.
 - It finds words, not meanings: `car` does not find `automobile`.
 - It has no dictionary. Chinese, Japanese and Thai, which have no spaces
   between words, are cut into very small or very large pieces.
 - It does not read PDF or HTML files. You give it the text.
-- It works in one image. Two images cannot change one index file together.
+- One image at a time can change an index on disk. Others can search in it
+  meanwhile. An index cannot be spread over several machines.
 
 [Choosing a search program](docs/choosing.md) says when SQLite, a search server
 or a search by meaning is the better choice.
@@ -89,6 +94,9 @@ or a search by meaning is the better choice.
 - [Only the best hits](docs/best-hits.md): when this is faster, and why the
   answers are exact
 - [Files](docs/files.md): save an index and open it again
+- [The index on disk](docs/disk-index.md): which index to choose, commits and
+  merges, several images, limits
+- [The files of the index on disk](docs/disk-format.md): the format
 - [Search in the code](docs/code-search.md): the window, and the inspector
 - [Choosing a search program](docs/choosing.md)
 - [Checks](docs/checks.md): the tests, and the comparisons with other programs

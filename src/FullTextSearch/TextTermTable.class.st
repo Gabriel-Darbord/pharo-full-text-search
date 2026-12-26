@@ -237,6 +237,15 @@ TextTermTable >> trim [
 	self do: [ :each | each trim ]
 ]
 
+{ #category : 'enumerating' }
+TextTermTable >> walkWith: aNearWalk during: aSearch do: aBlock [
+	"Evaluate aBlock with the postings of each word that is near, and how many changes there are. They come in the order of the words."
+
+	self sorted doWithIndex: [ :postings :count |
+			count \\ 1000 = 0 ifTrue: [ aSearch checkTime ].
+			(aNearWalk distanceTo: postings term) ifNotNil: [ :changes | aBlock value: postings value: changes ] ]
+]
+
 { #category : 'storing' }
 TextTermTable >> writeOn: aWriter [
 

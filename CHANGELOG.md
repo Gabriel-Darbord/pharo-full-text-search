@@ -19,5 +19,10 @@
 - `addAll:` reads many objects quicker than `add:` for each one, and an analyzer
   makes the words with less memory.
 - An index can be saved to a file and opened again. A damaged file is refused.
+- An index on disk, `TextDiskIndex`, that can be larger than the memory. It has
+  the questions, the answers and the scores of the index in memory. It opens at
+  once, and a commit writes only what is new. A commit is complete or did not
+  happen. One image writes, and others can search meanwhile. `asDiskIndexOn:`
+  and `importFile:` make it from an index in memory or from its file.
 - A search in the classes and methods of the image, with a window, that follows
   the changes of the code. Tabs in the inspector for an index and a hit.

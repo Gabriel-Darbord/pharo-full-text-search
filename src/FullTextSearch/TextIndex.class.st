@@ -33,28 +33,16 @@ An object is found again by `=`, as in a Set. There are other ways to hold the o
 - `TextIndex weak`: the same, and I do not keep the objects alive;
 - `TextIndex keyOf: aBlock objectOf: anotherBlock`: I keep a key for each object, such as the path of a file, and ask for the object when somebody wants it. Only this one, and an index of strings, symbols or integers, can be saved.
 
-fields: the fields, in order.
 contents: a `TextFieldContent` for each field.
 documents: a `TextDocumentTable` with the objects or their keys.
-keyBlock, objectBlock: from an object to its key, and back.
-parser: the `TextQueryParser` that reads the questions. Change it to read wrong questions as plain words, or to ask for all the words.
-ranking: a `TextBM25`.
-timeLimit: how long a question can take, or nil.
 mutex: one process at a time changes me or searches in me. The texts are read outside of it.
 "
 Class {
 	#name : 'TextIndex',
-	#superclass : 'Object',
+	#superclass : 'TextAbstractIndex',
 	#instVars : [
-		'fields',
 		'contents',
-		'documents',
-		'keyBlock',
-		'objectBlock',
-		'mutex',
-		'parser',
-		'ranking',
-		'timeLimit'
+		'documents'
 	],
 	#category : 'FullTextSearch-Index',
 	#package : 'FullTextSearch',
@@ -71,53 +59,10 @@ TextIndex class >> identity [
 ]
 
 { #category : 'instance creation' }
-TextIndex class >> keyOf: aBlock objectOf: anotherBlock [
-	"Answer an index that keeps the keys of the objects. aBlock answers the key of an object, and anotherBlock the object of a key, or nil when there is none any more."
-
-	^ self new setKeyOf: aBlock objectOf: anotherBlock
-]
-
-{ #category : 'instance creation' }
-TextIndex class >> of: aBlock [
-	"Answer an index with one field, text, that aBlock reads from an object."
-
-	^ self new
-		  field: #text of: aBlock;
-		  yourself
-]
-
-{ #category : 'instance creation' }
 TextIndex class >> weak [
 	"Answer an index that does not keep its objects alive."
 
 	^ self new setDocuments: TextWeakDocumentTable new
-]
-
-{ #category : 'adding' }
-TextIndex >> add: anObject [
-	"Read anObject. When I have it already, what I knew about it is forgotten."
-
-	self writeAll: { (self read: anObject) }.
-	^ anObject
-]
-
-{ #category : 'adding' }
-TextIndex >> addAll: aCollection [
-	"This is quicker than add: for each object. The objects come in groups: I read some, then write them together. Others who search meanwhile find whole objects, and each group a little later. When an object cannot be read, those before it are here."
-
-	| waiting wordCount |
-	waiting := OrderedCollection new.
-	wordCount := 0.
-	[
-		aCollection do: [ :each |
-				| reading |
-				reading := waiting add: (self read: each).
-				wordCount := reading value inject: wordCount + 1 into: [ :sum :words | sum + (words size // 2) ].
-				wordCount < self maximumWaitingWords ifFalse: [
-						self writeAll: waiting.
-						waiting := OrderedCollection new.
-						wordCount := 0 ] ] ] ensure: [ self writeAll: waiting ].
-	^ aCollection
 ]
 
 { #category : 'fields' }
@@ -172,6 +117,22 @@ TextIndex >> asBytes [
 			  writer contents ]
 ]
 
+{ #category : 'storing' }
+TextIndex >> asDiskIndexOn: aFolder [
+	"Answer a TextDiskIndex in aFolder, a file reference or a path, with what I know. It is open to write, and the first commit is done. No text is read. I stay as I am."
+
+	| index isDone |
+	isDone := false.
+	index := TextDiskIndex keyOf: keyBlock objectOf: objectBlock.
+	self giveSettingsTo: index.
+	index openOn: aFolder.
+	^ [
+		  index isEmpty ifFalse: [ TextIndexError signal: 'There is an index in this folder already. Open it, and use importFrom:' ].
+		  index importFrom: self.
+		  isDone := true.
+		  index ] ensure: [ isDone ifFalse: [ index close ] ]
+]
+
 { #category : 'searching' }
 TextIndex >> bestHits: anInteger for: aQuestion [
 	"Answer an array with the best anInteger hits, or all when there are fewer. They are the first ones of search:, in the same order and with the same scores. I leave out the documents that cannot be one of them, so I do not know how many there are in all: ask search: for this."
@@ -181,20 +142,6 @@ TextIndex >> bestHits: anInteger for: aQuestion [
 	^ mutex critical: [
 			  [ hits isNil ] whileTrue: [ hits := self hitsOf: (TextBestSearch best: anInteger for: query in: self newSearch) for: query ].
 			  hits ]
-]
-
-{ #category : 'private' }
-TextIndex >> checkFields: anArray [
-	"anArray has the name of each field in a file, and the signature of its analyzer."
-
-	| names |
-	names := anArray collect: [ :each | each key ].
-	names = (fields collect: [ :each | each name ] as: Array) ifFalse: [
-		TextIndexFileError signal: ('The file has other fields: {1}' format: { (', ' join: names) }) ].
-	fields with: anArray do: [ :field :each |
-			field analyzer signature = each value ifFalse: [
-					TextIndexFileError signal:
-						('The file has other words in the field {1}, as its analyzer has changed. Read the objects again' format: { field name }) ] ]
 ]
 
 { #category : 'cleaning' }
@@ -240,74 +187,12 @@ TextIndex >> explain: aQuery forKey: anObject [
 				  ifFalse: [ aQuery explain: number in: self newSearch ] ]
 ]
 
-{ #category : 'fields' }
-TextIndex >> field: aSymbol of: aBlock [
-	"Add a field. aBlock answers the text of an object, or nil."
+{ #category : 'private' }
+TextIndex >> giveDocumentsTo: aDiskWriter [
 
-	^ self field: aSymbol of: aBlock weight: 1
-]
-
-{ #category : 'fields' }
-TextIndex >> field: aSymbol of: aBlock analyzer: anAnalyzer [
-
-	^ self
-		  field: aSymbol
-		  of: aBlock
-		  weight: 1
-		  analyzer: anAnalyzer
-]
-
-{ #category : 'fields' }
-TextIndex >> field: aSymbol of: aBlock language: aString [
-	"The words that say little are left out, and the forms of a word count as one."
-
-	^ self
-		  field: aSymbol
-		  of: aBlock
-		  weight: 1
-		  language: aString
-]
-
-{ #category : 'fields' }
-TextIndex >> field: aSymbol of: aBlock weight: aNumber [
-
-	^ self
-		  field: aSymbol
-		  of: aBlock
-		  weight: aNumber
-		  analyzer: TextAnalyzer plain
-]
-
-{ #category : 'fields' }
-TextIndex >> field: aSymbol of: aBlock weight: aNumber analyzer: anAnalyzer [
-
-	^ self addField: (TextIndexField
-			   named: aSymbol
-			   reader: aBlock
-			   weight: aNumber
-			   analyzer: anAnalyzer)
-]
-
-{ #category : 'fields' }
-TextIndex >> field: aSymbol of: aBlock weight: aNumber language: aString [
-
-	^ self
-		  field: aSymbol
-		  of: aBlock
-		  weight: aNumber
-		  analyzer: (TextAnalyzer language: aString)
-]
-
-{ #category : 'fields' }
-TextIndex >> fieldNamed: aSymbol [
-
-	^ fields detect: [ :each | each name = aSymbol ] ifNone: [ TextIndexError signal: 'There is no field ' , aSymbol asString ]
-]
-
-{ #category : 'fields' }
-TextIndex >> fields [
-
-	^ fields copy
+	documents isIdentity ifTrue: [
+		TextIndexError signal: 'An index of identity or a weak one cannot be put on a disk: the objects there would be other objects' ].
+	mutex critical: [ aDiskWriter addDocuments: documents contents: contents ]
 ]
 
 { #category : 'private' }
@@ -337,37 +222,12 @@ TextIndex >> includes: anObject [
 	^ key isNotNil and: [ mutex critical: [ (documents numberOf: key) > 0 ] ]
 ]
 
-{ #category : 'fields' }
-TextIndex >> includesField: aSymbol [
-
-	^ fields anySatisfy: [ :each | each name = aSymbol ]
-]
-
 { #category : 'initialization' }
 TextIndex >> initialize [
 
 	super initialize.
-	fields := OrderedCollection new.
 	contents := #(  ).
-	documents := TextDocumentTable new.
-	keyBlock := objectBlock := [ :object | object ].
-	parser := TextQueryParser new.
-	ranking := TextBM25 new.
-	timeLimit := 10 seconds.
-	mutex := Mutex new
-]
-
-{ #category : 'testing' }
-TextIndex >> isEmpty [
-
-	^ self size = 0
-]
-
-{ #category : 'private' }
-TextIndex >> maximumWaitingWords [
-	"The words wait in memory, and nobody can search while they are written. This many take about a millisecond."
-
-	^ 5000
+	documents := TextDocumentTable new
 ]
 
 { #category : 'private' }
@@ -398,12 +258,6 @@ TextIndex >> newSearch [
 		  yourself
 ]
 
-{ #category : 'private' }
-TextIndex >> objectOfKey: anObject [
-
-	^ objectBlock value: anObject
-]
-
 { #category : 'storing' }
 TextIndex >> openFrom: aFile [
 	"Take what an index with the same fields wrote to aFile, in place of what I hold. No text is read. When the file cannot be used, a TextIndexFileError says why, and I stay as I was."
@@ -414,61 +268,6 @@ TextIndex >> openFrom: aFile [
 	new := self newFileFor: file.
 	(file exists not and: [ new exists ]) ifTrue: [ file := new ].
 	self readFrom: (TextIndexReader on: (file binaryReadStreamDo: [ :stream | stream upToEnd ]))
-]
-
-{ #category : 'configuring' }
-TextIndex >> parser [
-
-	^ parser
-]
-
-{ #category : 'configuring' }
-TextIndex >> parser: aParser [
-
-	parser := aParser
-]
-
-{ #category : 'printing' }
-TextIndex >> printOn: aStream [
-
-	super printOn: aStream.
-	aStream
-		nextPut: $(;
-		print: self size;
-		nextPutAll: ' objects, '.
-	fields do: [ :each | aStream nextPutAll: each name ] separatedBy: [ aStream nextPutAll: ', ' ].
-	aStream nextPut: $)
-]
-
-{ #category : 'private' }
-TextIndex >> queryOf: aQuestion [
-
-	^ aQuestion isString
-		  ifTrue: [ parser parse: aQuestion fields: (fields collect: [ :each | each name ]) ]
-		  ifFalse: [ aQuestion ]
-]
-
-{ #category : 'configuring' }
-TextIndex >> ranking [
-
-	^ ranking
-]
-
-{ #category : 'configuring' }
-TextIndex >> ranking: aRanking [
-
-	ranking := aRanking
-]
-
-{ #category : 'private' }
-TextIndex >> read: anObject [
-	"Answer an association with the key of anObject, and its words for each field."
-
-	| key |
-	fields ifEmpty: [ TextIndexError signal: 'An index needs a field before its first object' ].
-	key := keyBlock value: anObject.
-	key ifNil: [ TextIndexError signal: 'nil cannot be in an index' ].
-	^ key -> (fields collect: [ :each | each wordsOf: anObject ] as: Array)
 ]
 
 { #category : 'private' }
@@ -487,20 +286,6 @@ TextIndex >> readFrom: aReader [
 	mutex critical: [
 			contents := newContents.
 			documents := newDocuments ]
-]
-
-{ #category : 'removing' }
-TextIndex >> remove: anObject [
-
-	^ self remove: anObject ifAbsent: [ NotFound signalFor: anObject ]
-]
-
-{ #category : 'removing' }
-TextIndex >> remove: anObject ifAbsent: aBlock [
-
-	^ (self removeKey: (keyBlock value: anObject))
-		  ifTrue: [ anObject ]
-		  ifFalse: [ aBlock value ]
 ]
 
 { #category : 'removing' }
@@ -555,13 +340,6 @@ TextIndex >> saveTo: aFile [
 ]
 
 { #category : 'searching' }
-TextIndex >> search: aQuestion [
-	"aQuestion is a string or a TextQuery. Answer a TextAnswer, the best hits first."
-
-	^ self search: aQuestion limit: nil
-]
-
-{ #category : 'searching' }
 TextIndex >> search: aQuestion limit: anInteger [
 	"Show at most anInteger hits."
 
@@ -574,13 +352,6 @@ TextIndex >> search: aQuestion limit: anInteger [
 TextIndex >> setDocuments: aTable [
 
 	documents := aTable
-]
-
-{ #category : 'initialization' }
-TextIndex >> setKeyOf: aBlock objectOf: anotherBlock [
-
-	keyBlock := aBlock.
-	objectBlock := anotherBlock
 ]
 
 { #category : 'accessing' }
@@ -597,19 +368,6 @@ TextIndex >> sweep [
 	"Forget the objects that nobody else kept."
 
 	[ documents sweep do: [ :number | contents do: [ :each | each remove: number ] ] ] valueUnpreemptively
-]
-
-{ #category : 'configuring' }
-TextIndex >> timeLimit [
-
-	^ timeLimit
-]
-
-{ #category : 'configuring' }
-TextIndex >> timeLimit: aDuration [
-	"After this time a question ends with a TextSearchTimeout, and so do the places and the excerpt of a hit. nil sets no limit."
-
-	timeLimit := aDuration
 ]
 
 { #category : 'private' }

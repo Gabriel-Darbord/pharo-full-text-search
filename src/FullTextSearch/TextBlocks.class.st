@@ -54,6 +54,24 @@ Class {
 	#tag : 'Index'
 }
 
+{ #category : 'computing' }
+TextBlocks class >> addCount: aCount length: aLength to: counts and: lengths size: anInteger [
+	"The first anInteger places of the arrays have the pairs of a block. Add a pair, unless another one has as many words in a text that is as short, and take away those that are not better than the new one. Answer how many pairs there are."
+
+	| pairSize |
+	1 to: anInteger do: [ :index | ((counts at: index) >= aCount and: [ (lengths at: index) <= aLength ]) ifTrue: [ ^ anInteger ] ].
+	pairSize := 0.
+	1 to: anInteger do: [ :index |
+			((counts at: index) <= aCount and: [ (lengths at: index) >= aLength ]) ifFalse: [
+					pairSize := pairSize + 1.
+					counts at: pairSize put: (counts at: index).
+					lengths at: pairSize put: (lengths at: index) ] ].
+	pairSize := pairSize + 1.
+	counts at: pairSize put: aCount.
+	lengths at: pairSize put: aLength.
+	^ pairSize
+]
+
 { #category : 'accessing' }
 TextBlocks class >> maximumSize [
 	"A block with fewer documents than the minimum ends at the latest with the range where it gets them."
@@ -80,24 +98,6 @@ TextBlocks class >> rangeSize [
 	"A power of 2, and the smallest size of a range in TextRanges."
 
 	^ 64
-]
-
-{ #category : 'private' }
-TextBlocks >> addCount: aCount length: aLength to: counts and: lengths size: anInteger [
-	"The first anInteger places of the arrays have the pairs of a block. Add a pair, unless another one has as many words in a text that is as short, and take away those that are not better than the new one. Answer how many pairs there are."
-
-	| pairSize |
-	1 to: anInteger do: [ :index | ((counts at: index) >= aCount and: [ (lengths at: index) <= aLength ]) ifTrue: [ ^ anInteger ] ].
-	pairSize := 0.
-	1 to: anInteger do: [ :index |
-			((counts at: index) <= aCount and: [ (lengths at: index) >= aLength ]) ifFalse: [
-					pairSize := pairSize + 1.
-					counts at: pairSize put: (counts at: index).
-					lengths at: pairSize put: (lengths at: index) ] ].
-	pairSize := pairSize + 1.
-	counts at: pairSize put: aCount.
-	lengths at: pairSize put: aLength.
-	^ pairSize
 ]
 
 { #category : 'accessing' }
@@ -268,7 +268,7 @@ TextBlocks >> readFromBlock: aBlock count: anInteger alive: aByteArray lengths: 
 					blockSize := pairSize := 0 ].
 			blockSize := blockSize + 1.
 			count := count + (aByteArray at: document).
-			pairSize := self
+			pairSize := self class
 				            addCount: times
 				            length: (aWordArray at: document)
 				            to: counts

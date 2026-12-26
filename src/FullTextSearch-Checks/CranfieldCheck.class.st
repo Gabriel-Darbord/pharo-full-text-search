@@ -18,10 +18,13 @@ CranfieldCheck >> defaultTimeLimit [
 { #category : 'tests' }
 CranfieldCheck >> testCranfield [
 
-	| collection |
+	| collection files |
 	collection := CranfieldCollection in: (FullTextSearchChecks download: 'cranfield').
 	self assert: collection texts size equals: 1400.
 	self assert: collection questions size equals: 225.
-	(TextScoresFile named: 'cranfield' texts: collection texts analyzer: (TextAnalyzer language: 'english')) answer:
-		collection questions
+	files := {
+		         (TextScoresFile named: 'cranfield' texts: collection texts analyzer: (TextAnalyzer language: 'english')).
+		         (TextDiskScoresFile named: 'cranfield-disk' texts: collection texts analyzer: (TextAnalyzer language: 'english')) }.
+	files do: [ :each | each answer: collection questions ].
+	self assertEmpty: (files first differencesWith: files second)
 ]

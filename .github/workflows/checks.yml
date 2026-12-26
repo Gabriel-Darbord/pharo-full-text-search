@@ -10,8 +10,8 @@ on:
         required: true
         type: string
       download:
-        description: What checks/download.py downloads.
-        required: true
+        description: What checks/download.py downloads. Nothing when it is empty.
+        default: ''
         type: string
       config:
         description: The configuration of smalltalkCI, which names the test classes.
@@ -45,7 +45,8 @@ jobs:
         with:
           python-version: '3.13'
       - run: python -m pip install -r checks/requirements.txt
-      - run: python checks/download.py ${{ inputs.download }}
+      - if: inputs.download != ''
+        run: python checks/download.py ${{ inputs.download }}
       - uses: hpi-swa/setup-smalltalkCI@bd371622e26479466c994aa017a562df71b26957 # 1.6.4
         with:
           smalltalk-image: ${{ matrix.smalltalk }}
