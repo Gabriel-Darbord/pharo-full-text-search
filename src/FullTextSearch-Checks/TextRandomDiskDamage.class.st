@@ -91,8 +91,7 @@ TextRandomDiskDamage >> opens: aByteArray [
 TextRandomDiskDamage >> readFiles [
 
 	files := Dictionary new.
-	folder files do: [ :each | files at: each basename put: (each binaryReadStreamDo: [ :stream | stream upToEnd ]) ].
-	files removeKey: 'writer.lock' ifAbsent: [ ]
+	folder files do: [ :each | files at: each basename put: (each binaryReadStreamDo: [ :stream | stream upToEnd ]) ]
 ]
 
 { #category : 'accessing' }

@@ -1,5 +1,5 @@
 "
-I lock an index in a file system that no other image sees, such as one in memory. The lock is there as long as the file is.
+I lock an index in a file system that no other image sees, such as one in memory. No file is needed for this: the registry of my superclass has the locks of this image.
 "
 Class {
 	#name : 'TextMemoryWriterLock',
@@ -11,13 +11,14 @@ Class {
 
 { #category : 'private' }
 TextMemoryWriterLock >> free [
+	"The registry has forgotten me, and nothing else knows of the lock."
 
-	file ensureDelete
+	
 ]
 
 { #category : 'locking' }
 TextMemoryWriterLock >> lock [
+	"All the others are in this image, so the registry knows them."
 
-	file exists ifTrue: [ ^ self signalLocked ].
-	file ensureCreateFile
+	(self class registry keys anySatisfy: [ :each | each isValid and: [ each isOn: file ] ]) ifTrue: [ self signalLocked ]
 ]

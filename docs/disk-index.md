@@ -155,6 +155,13 @@ second close.
 The operating system keeps this lock. When the image of the writer dies, the
 lock is free at once, and nobody has to delete a file.
 
+Send `close` when you no longer need an index. When you forget it and nothing in
+the image has the index any more, the garbage collector frees the lock. An
+`openOn:` that finds the folder locked first collects the garbage of its own
+image and tries again. It cannot do this for another image: there, the lock stays
+until that image collects its garbage or ends. What came after the last commit
+is lost, as with `close`.
+
 When `writer.lock` cannot be opened for another reason, for example because it
 is read-only, a plain `TextIndexError` names the file.
 

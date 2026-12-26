@@ -12,6 +12,17 @@ Class {
 	#tag : 'Tests'
 }
 
+{ #category : 'private' }
+TextDiskFolderTest >> loseAWriterOn: aFolder [
+	"Nobody has the index after this, and it was not closed."
+
+	self newIndex
+		openOn: aFolder;
+		add: 'old fonts';
+		commit;
+		add: 'later'
+]
+
 { #category : 'accessing' }
 TextDiskFolderTest >> newIndex [
 
@@ -56,6 +67,36 @@ TextDiskFolderTest >> testLockThatCannotBeOpened [
 		raise: TextIndexError
 		whoseDescriptionIncludes: 'writer.lock cannot be opened to write'
 		description: 'the file is the reason'
+]
+
+{ #category : 'tests' }
+TextDiskFolderTest >> testLostLockThatWasFreed [
+	"The end of a lock that was freed takes nothing from the next one."
+
+	| file next |
+	folder ensureCreateDirectory.
+	file := folder / 'writer.lock'.
+	(TextWriterLock on: file) unlock.
+	next := TextWriterLock on: file.
+	Smalltalk garbageCollect.
+	self should: [ TextWriterLock on: file ] raise: TextIndexLockedError.
+	next unlock
+]
+
+{ #category : 'tests' }
+TextDiskFolderTest >> testLostWriter [
+	"The garbage collector frees the lock of an index that was not closed, on the disk and in memory."
+
+	{
+		folder.
+		(FileSystem memory root / 'notes') } do: [ :each |
+			| index |
+			self loseAWriterOn: each.
+			index := self newIndex.
+			index openOn: each.
+			self assert: index size equals: 1.
+			self should: [ self newIndex openOn: each ] raise: TextIndexLockedError.
+			index close ]
 ]
 
 { #category : 'tests' }
