@@ -27,14 +27,16 @@ TextScoresCheck >> questionFrom: words [
 
 { #category : 'tests' }
 TextScoresCheck >> testRandomTexts [
-	"50,000 texts and 5,000 questions."
+	"50,000 texts and 5,000 questions, for an index in memory and one on disk."
 
-	| words file |
+	| words texts questions files |
 	words := TextRandomWords seed: 67 size: 30000.
-	file := TextScoresFile
-		        named: 'random'
-		        texts: ((1 to: 50000) collect: [ :each | words textOfAtMost: 60 ])
-		        analyzer: TextAnalyzer plain.
-	self assert: file index size equals: 50000.
-	file answer: ((1 to: 5000) collect: [ :each | self questionFrom: words ])
+	texts := (1 to: 50000) collect: [ :each | words textOfAtMost: 60 ].
+	files := {
+		         (TextScoresFile named: 'random' texts: texts analyzer: TextAnalyzer plain).
+		         (TextDiskScoresFile named: 'random-disk' texts: texts analyzer: TextAnalyzer plain) }.
+	files do: [ :each | self assert: each index size equals: 50000 ].
+	questions := (1 to: 5000) collect: [ :each | self questionFrom: words ].
+	files do: [ :each | each answer: questions ].
+	self assertEmpty: (files first differencesWith: files second)
 ]

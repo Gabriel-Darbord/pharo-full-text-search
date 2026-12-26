@@ -49,7 +49,18 @@ jobs:
       smalltalk: '["Pharo64-15"]'
       download: snowball
       config: .smalltalk-checks.ston
-      compare: python checks/scores.py random
+      compare: python checks/scores.py random random-disk
+      optional: true
+
+  disk:
+    name: Disk
+    needs: changes
+    if: needs.changes.outputs.checks == 'true'
+    uses: ./.github/workflows/checks.yml
+    with:
+      smalltalk: '["Pharo64-15"]'
+      config: .smalltalk-disk.ston
+      compare: python checks/disk.py kills faults readers
       optional: true
 
   cranfield:
@@ -62,6 +73,6 @@ jobs:
       download: cranfield
       config: .smalltalk-cranfield.ston
       compare: |
-        python checks/scores.py cranfield
+        python checks/scores.py cranfield cranfield-disk
         python checks/cranfield.py
       optional: true
