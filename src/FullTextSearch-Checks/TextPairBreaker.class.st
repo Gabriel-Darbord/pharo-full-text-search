@@ -19,6 +19,13 @@ Class {
 }
 
 { #category : 'private' }
+TextPairBreaker >> isPair: aString [
+	"A question gives me each of its pairs again, one by one. Such a pair can start with a vowel sign, which is no word when it stands alone."
+
+	^ aString size = 2 and: [ aString allSatisfy: [ :each | self isPaired: each asInteger ] ]
+]
+
+{ #category : 'private' }
 TextPairBreaker >> isPaired: aCodePoint [
 	"Han, Hiragana, Katakana and Hangul as in Lucene, and Thai."
 
@@ -46,6 +53,7 @@ TextPairBreaker >> pairsFrom: first to: last do: aBlock [
 TextPairBreaker >> wordsIn: aString do: aBlock [
 
 	| first last |
+	(self isPair: aString) ifTrue: [ ^ aBlock value: 1 value: 2 ].
 	first := last := 0.
 	super wordsIn: aString do: [ :start :stop |
 			(self isPaired: (aString at: start) asInteger)
