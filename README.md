@@ -34,6 +34,18 @@ hit excerpt markedFrom: '[' to: ']'. "'A [TrueType font] is a file with many [ta
 `Reading`, `read` and `reads` count as one word, because the index keeps their
 stem. `hit explain` says how the score of a hit came to be.
 
+A question in a language without spaces between the words finds them too. The
+dictionary for it is in a group that you load by its name, here `Thai`:
+
+```smalltalk
+| index |
+index := TextIndex new
+	field: #text of: [ :text | text ] language: 'thai';
+	yourself.
+index add: 'อาหารทะเลสดที่ตลาดเช้า'.
+((index search: 'ตลาดอาหาร') first excerpt markedFrom: '[' to: ']'). "'[อาหาร]ทะเลสดที่[ตลาด]เช้า'"
+```
+
 For an index on disk, put `TextDiskIndex` in the place of `TextIndex`, open it
 in a folder with `openOn:`, and send `commit` after the changes.
 [The index on disk](docs/disk-index.md) has examples, and says when to take
@@ -56,9 +68,11 @@ of the baseline are:
 - `Tools`: `Core`, the search in the code of the image with its window, and the
   panes of the inspector;
 - `Snowball`: `Core`, and the translator that makes the stemming classes;
-- `Tests`: `Tools`, `Snowball` and the tests;
+- `Thai`, `Lao`, `Khmer`, `Burmese`, `ChineseJapanese`: `Core`, and the
+  dictionary for these languages. `Dictionaries` has all five;
+- `Tests`: `Tools`, `Snowball`, `Dictionaries` and the tests;
 - `Checks`: `Tests`, and the comparisons with other programs;
-- `default`: `Tools`.
+- `default`: `Tools`, without a dictionary.
 
 ## Search in the code of the image
 
@@ -73,8 +87,11 @@ CodeSearch current search: 'comment:"hash table" OR name:grow'
 ## What it does not cover
 
 - It finds words, not meanings: `car` does not find `automobile`.
-- It has no dictionary. Chinese, Japanese and Thai, which have no spaces
-  between words, are cut into very small or very large pieces.
+- The dictionaries for Chinese and Thai are lists of words. They do not know the
+  grammar, and a name that is not in them can be cut in the middle. Japanese is
+  searched by its single characters.
+  [Languages without spaces](docs/words.md#languages-without-spaces) has the
+  measures.
 - It does not read PDF or HTML files. You give it the text.
 - One image at a time can change an index on disk. Others can search in it
   meanwhile. An index cannot be spread over several machines.
@@ -84,7 +101,8 @@ or a search by meaning is the better choice.
 
 ## Documentation
 
-- [From text to words](docs/words.md): the chain of steps, and how to change it
+- [From text to words](docs/words.md): the chain of steps, how to change it, and
+  the languages without spaces
 - [Stems](docs/stemming.md): the languages, and where the algorithms come from
 - [The index](docs/index.md): fields, objects, changes, processes
 - [Questions](docs/questions.md): what a person can type, and the same as
@@ -110,3 +128,7 @@ some have a list of common words from
 [snowball-stopwords](https://github.com/snowballstem/snowball-stopwords). Both
 are under the 3-clause BSD licence. The files, their versions and their licences
 are in [data](data/README.md).
+
+The dictionaries are not in this repository. They are those of ICU, and the
+optional groups load them from UnicodeSegmentation, which has
+[their notices](https://github.com/Gabriel-Darbord/pharo-unicode-segmentation/blob/main/data/icu-79.1/LICENSE.txt).

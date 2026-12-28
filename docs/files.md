@@ -26,7 +26,10 @@ have:
   as the texts;
 - the blocks of the fields. Make an index with the same fields, and then send it
   `openFrom:`. The names and the analyzers are compared, and a file that was
-  made with others is refused;
+  made with others is refused. For a
+  [language without spaces](words.md#languages-without-spaces), the dictionary is
+  a part of the analyzer. When it is not in the image, a `TextDictionaryError`
+  names the group of the baseline to load;
 - the weights, the ranking and the settings of the parser.
 
 An index can be saved when its keys are strings, symbols, integers, or arrays of

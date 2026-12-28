@@ -34,6 +34,23 @@ two letters must be right, a word of three to five letters can have one wrong
 letter, and a longer word can have two. A word that is nearly right counts less
 than the right word.
 
+In a language without spaces, a person types several words as one. The field cuts
+them as its text is cut, and searches each word:
+
+```smalltalk
+| index |
+index := TextIndex new
+	field: #text of: [ :text | text ] language: 'chinese';
+	yourself.
+index addAll: #( '北京大学是一所中国的大学' '我在上海学习中文' ).
+(index search: '中国大学') size. "1"
+(index search: '"中国大学"') size. "0"
+```
+
+Quotes, `*`, `-` and the name of a field work too. `~` looks at single words, so
+it helps little there. [From text to words](words.md#languages-without-spaces)
+says which languages these are, and what to load.
+
 ## The same as messages
 
 ```smalltalk
@@ -45,6 +62,7 @@ query asString. "'(font OR typo*) AND NOT draft'"
 ```
 
 `TextQuery any:` and `TextQuery all:` take a collection of questions.
+`TextQuery wordsIn:` takes a text without spaces, and each field cuts it.
 
 ## Settings
 
