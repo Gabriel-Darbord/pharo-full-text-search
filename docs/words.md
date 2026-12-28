@@ -223,7 +223,7 @@ from the same passages and questions, with the version 10.6.1. The way that
 
 | Way | nDCG@10, 1.2 and 0.75 | recall@100 | nDCG@10, 0.9 and 0.4 | recall@100 |
 | --- | --- | --- | --- | --- |
-| **words of the dictionary** | 0.454 | 0.877 | 0.507 | 0.902 |
+| **words of the dictionary** | 0.455 | 0.878 | 0.507 | 0.903 |
 | characters | 0.239 | 0.558 | 0.225 | 0.535 |
 | pairs | 0.440 | 0.830 | 0.426 | 0.808 |
 | Lucene, `ICUTokenizer` | 0.460 | 0.884 | 0.509 | 0.903 |
