@@ -66,6 +66,32 @@ TextTermTableTest >> testOrder [
 ]
 
 { #category : 'tests' }
+TextTermTableTest >> testRenumbered [
+	"The words of a dead document go away, and the table can take new words after it."
+
+	| terms other |
+	terms := TextTermTable new.
+	1 to: 999 do: [ :each | (terms postingsFor: 'w' , each printString) addPlace: 1 in: each \\ 3 + 1 ].
+	other := terms renumbered: #[ 1 0 2 ].
+	self assert: other size equals: 666.
+	self assert: (other at: 'w1') isNil.
+	#( 'w2' 'w3' 'w999' ) do: [ :each | self assert: (other at: each) term equals: each ].
+	other postingsFor: 'w1'.
+	self assert: other size equals: 667.
+	self assert: other sorted size equals: 667
+]
+
+{ #category : 'tests' }
+TextTermTableTest >> testRenumberedWithManyWords [
+	"The words come in the order of their hashes. In a table that grows, they all looked for a place in the same part of it, which took a time in proportion to the square of their number."
+
+	| terms |
+	terms := TextTermTable new.
+	1 to: 300000 do: [ :each | (terms postingsFor: 'w' , (each * 7919) printString) addPlace: 1 in: 1 ].
+	self should: [ self assert: (terms renumbered: #[ 1 ]) size equals: 300000 ] notTakeMoreThan: 3 seconds
+]
+
+{ #category : 'tests' }
 TextTermTableTest >> testStartingWith [
 
 	| terms words |

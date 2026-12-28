@@ -74,6 +74,13 @@ TextQuery class >> word: aString [
 	^ self phrase: aString
 ]
 
+{ #category : 'instance creation' }
+TextQuery class >> wordsIn: aString [
+	"The words of a text in a script without spaces, such as Thai or Chinese. One of them is enough. In a field whose analyzer cannot cut the text into words, it is a phrase."
+
+	^ TextWordsQuery string: aString
+]
+
 { #category : 'combining' }
 TextQuery >> & aQuery [
 
@@ -93,6 +100,13 @@ TextQuery >> asString [
 	"Answer the question as a person would type it."
 
 	^ String streamContents: [ :stream | self writeOn: stream ]
+]
+
+{ #category : 'converting' }
+TextQuery >> asUnwanted [
+	"Answer the question that takes away what I find."
+
+	^ self
 ]
 
 { #category : 'searching' }
@@ -131,7 +145,7 @@ TextQuery >> matchesIn: aSearch [
 { #category : 'combining' }
 TextQuery >> not [
 
-	^ TextNotQuery query: self
+	^ TextNotQuery query: self asUnwanted
 ]
 
 { #category : 'searching' }

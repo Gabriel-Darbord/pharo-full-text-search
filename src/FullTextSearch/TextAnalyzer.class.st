@@ -14,13 +14,14 @@ TextAnalyzer code stringsIn: 'readStreamDo:'. ""#('read' 'stream' 'do')""
 The chains that are ready:
 
 - `plain`: small letters, no accents;
-- `language:`: the same, without the words that say little, and with the stems of a language;
+- `language:`: the same, without the words that say little, and with the stems of a language. Languages without spaces, such as Thai, have no stems: a `TextUnspacedLanguage` says how they are cut;
 - `code`: names are cut into their parts, then as `plain`;
 - `code:`: names are cut into their parts, then the stems of a language.
 
 The chain is yours to change, before the first text is indexed: `addStep:`, `addStep:before:`, `removeSteps:` and `breaker:`.
 
 breaker: cuts a text into words; it understands `wordsIn:do:`.
+questionBreaker: cuts a question in a script without spaces; it understands `partsIn:do:`. When it is nil, only the spaces of a question cut it.
 steps: the steps, in order.
 maximumWordSize: only the first characters of a longer word are looked at.
 knownWords: a `TextKnownWords` with what the steps made of the words that I have seen. Several processes can share it, and me.
@@ -32,7 +33,8 @@ Class {
 		'breaker',
 		'steps',
 		'maximumWordSize',
-		'knownWords'
+		'knownWords',
+		'questionBreaker'
 	],
 	#category : 'FullTextSearch-Analysis',
 	#package : 'FullTextSearch',
@@ -64,6 +66,7 @@ TextAnalyzer class >> code: aString [
 TextAnalyzer class >> language: aString [
 	"Answer an analyzer for a text in one language, by its name in English or by its ISO 639 code. The accents go away after the stems, as the algorithms need them."
 
+	(TextUnspacedLanguage named: aString) ifNotNil: [ :language | ^ language asAnalyzer ].
 	^ self withSteps: {
 			  TextCompositionStep new.
 			  (self lowercaseStepFor: aString).
@@ -245,13 +248,42 @@ TextAnalyzer >> maximumWordSize: anInteger [
 
 { #category : 'private' }
 TextAnalyzer >> partsIn: aString [
-	"Answer the words for the start of a word, such as font*. The steps that need a whole word do nothing. What is left out has no place here, so the positions follow each other."
+	"Answer the words for the start of a word, such as font*. What is left out has no place here, so the positions follow each other."
 
-	| chain |
-	chain := steps reject: [ :each | each isForWholeWords ].
 	^ Array streamContents: [ :stream |
-			  breaker wordsIn: aString do: [ :start :stop |
-				  (self analyze: (aString copyFrom: start to: (self stopOf: start to: stop)) with: chain) value do: [ :each | stream nextPut: each string ] ] ]
+			  breaker
+				  wordsIn: aString
+				  do: [ :start :stop | stream nextPutAll: (self partsOfWord: (aString copyFrom: start to: (self stopOf: start to: stop))) ] ]
+]
+
+{ #category : 'private' }
+TextAnalyzer >> partsOfWord: aString [
+	"Answer what the steps make of the start of one word. The steps that need a whole word do nothing."
+
+	^ (self analyze: aString with: (steps reject: [ :each | each isForWholeWords ])) value collect: [ :each | each string ]
+]
+
+{ #category : 'accessing' }
+TextAnalyzer >> questionBreaker [
+	"Answer nil when only the spaces cut a question into words."
+
+	^ questionBreaker
+]
+
+{ #category : 'accessing' }
+TextAnalyzer >> questionBreaker: anObject [
+	"anObject cuts the words of a question that has no spaces between them. It understands partsIn:do:, as TextWordBreaker and TextDictionaryBreaker do. In most cases it is the breaker of the texts too."
+
+	questionBreaker := anObject
+]
+
+{ #category : 'analyzing' }
+TextAnalyzer >> questionPartsIn: aString [
+	"Answer the parts of a question without spaces that are searched each for itself, in an array."
+
+	questionBreaker ifNil: [ ^ { aString } ].
+	^ Array streamContents: [ :stream |
+		  questionBreaker partsIn: aString do: [ :start :stop | stream nextPut: (aString copyFrom: start to: stop) ] ]
 ]
 
 { #category : 'analyzing' }

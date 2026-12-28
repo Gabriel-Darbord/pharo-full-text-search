@@ -49,6 +49,8 @@ python checks/cranfield.py
 | `TextRandomCheck` | the answers to random questions with those of a slow and simple search, which reads every text again; an index after random changes with a new index; damaged files |
 | `TextScoresCheck` | the scores of random questions with those of [bm25s](https://github.com/xhluca/bm25s) |
 | `CranfieldCheck` | the scores for the Cranfield collection with those of bm25s, and how good the answers are beside [Tantivy](https://github.com/quickwit-oss/tantivy) |
+| `DictionaryWordsCheck` | the words of Thai, Chinese and Japanese with those of [Lucene](https://lucene.apache.org): see [below](#languages-without-spaces) |
+| `MiraclCheck` | how good the answers are in these languages, beside Lucene |
 | `TextDiskCheck` | the index on disk with the one in memory: see [below](#the-index-on-disk) |
 
 `checks/scores.py` puts the scores of bm25s in order itself, and compares the
@@ -123,6 +125,52 @@ as wrong.
 The collection does not name a licence. So it is not in this repository, and
 `checks/download.py` compares its checksum.
 
+## Languages without spaces
+
+The passages are from Wikipedia. They come from
+[MIRACL](https://huggingface.co/datasets/miracl/miracl), which is under the
+licence Apache 2.0. They are not in this repository. `checks/download.py` names
+the versions and compares the checksums. Lucene needs Java 21.
+
+`DictionaryWordsCheck` cuts 10,000 passages of each language with the
+dictionaries. `checks/lucene/Words.java` does the same with the `ICUTokenizer` of
+Lucene. It gives Lucene the version of ICU that the dictionaries here come from,
+because Lucene brings an older one. `checks/words.py` compares the place of
+every word. Each difference must have one of the reasons that the program
+explains.
+
+```
+python checks/download.py miracl-words lucene
+javac -d checks/results/classes -cp "checks/downloads/lucene/*" checks/lucene/*.java
+java -cp "checks/results/classes:checks/downloads/lucene/*" Words checks th zh ja
+python checks/words.py th zh ja
+python checks/scores.py th th-disk zh zh-disk ja ja-disk
+```
+
+On Windows, the separator in the class path is `;`. The last line compares the
+scores for the same passages with those of bm25s, from the index in memory and
+from the one on disk.
+
+`MiraclCheck` answers the questions of the set `dev` of MIRACL with the analyzer
+of each language. `checks/lucene/Miracl.java` does the same with several
+analyzers of Lucene. People have judged which passages answer each question, and
+`checks/miracl.py` prints nDCG of the first ten and the recall of the first 100:
+
+```
+python checks/download.py miracl lucene
+java -Xmx4g -cp "checks/results/classes:checks/downloads/lucene/*" Miracl checks th
+python checks/miracl.py th zh ja
+```
+
+The Thai passages are all there. For Chinese and Japanese, the corpus has 5 and 7
+million passages, so `checks/download.py` keeps every judged passage and a fixed
+sample of the others. With fewer wrong passages the measures are higher, so
+compare them only with those of the same sample.
+
+`MiraclCheck` runs only by hand. It takes some minutes for a language, and the
+download is large. `MiraclRun` measures the other ways to cut a text. The
+results are in [From text to words](words.md#why-each-language-is-cut-this-way).
+
 ## Speed
 
 With the group `Checks`, evaluate these lines:
@@ -176,9 +224,9 @@ The other numbers depend on the machine, so no check has a limit for them.
 
 `ci.yml` runs the tests and all the checks that need only files from GitHub, on
 each version of Pharo that is stable. A merge waits for them. `optional.yml`
-runs the same on the version of Pharo that is in development, and it runs the
-Cranfield comparison, because that download comes from another server. A merge
-does not wait for these.
+runs the same on the version of Pharo that is in development. It also runs the
+Cranfield comparison and `DictionaryWordsCheck`, because their downloads come
+from other servers. A merge does not wait for these.
 
-All of them run on Linux. `large` runs only by hand. On Windows, where an open
+All of them run on Linux. `large` and `MiraclCheck` run only by hand. On Windows, where an open
 file cannot be deleted, the checks run by hand too.

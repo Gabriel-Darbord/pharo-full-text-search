@@ -238,7 +238,8 @@ memory once.
 - An open index does not live on in a saved image. After the image starts
   again, open it again.
 - The names and the analyzers of the fields are compared when the index is
-  opened, as with a [file](files.md). The weights and the ranking are not in the
+  opened, as with a [file](files.md). For a language without spaces, the
+  dictionary is compared too, and the error names it. The weights and the ranking are not in the
   folder.
 - `openOn:` deletes the files of the index that no commit needs. It leaves all
   other files alone.

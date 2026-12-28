@@ -7,6 +7,10 @@
   them strongly, weakly, or by a key.
 - A chain of steps from a text to its words, for texts in all scripts and for
   names in code.
+- The words of Thai, Lao, Khmer, Burmese and Chinese, which have no spaces
+  between them, from the dictionaries of ICU. Each dictionary is in a group that
+  is loaded only by its name. Japanese is searched by its characters. Questions
+  without spaces, phrases, starts of words and excerpts work in these languages.
 - Stems for the 39 algorithms of Snowball 3.2.1, translated to Pharo by a
   program, and lists of common words for some of the languages.
 - Questions with words, phrases, starts of words, words that are nearly right,

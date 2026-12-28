@@ -8,7 +8,9 @@ TextWordBreaker new wordsIn: 'It costs $3.50, no?' do: [ :start :stop | words ad
 words. ""an OrderedCollection(1->2 4->8 11->14 17->18)""
 ```
 
-There is no dictionary in me. Each Chinese character is a word, and a word of the question with several of them is searched as a phrase. A text in Thai, Lao or Khmer has no spaces between its words, and I do not cut it well.
+There is no dictionary in me. Of the languages that put no space between their words, I only find the characters: each Chinese character is a word, and each letter of Thai. `TextDictionaryBreaker` finds their words.
+
+A person can write a question in these languages without any space. `partsIn:do:` finds the parts of it that are searched each for itself.
 
 To cut a text in another way, give the analyzer any object that understands `wordsIn:do:` and `signature`.
 "
@@ -29,6 +31,13 @@ TextWordBreaker >> isAlphaNumeric: aCodePoint [
 	^ aCodePoint >= 48 and: [ aCodePoint <= 57 ]
 ]
 
+{ #category : 'testing' }
+TextWordBreaker >> isUnspaced: aCharacter [
+	"Tell whether I find words in a text of this script that has no spaces."
+
+	^ TextUnspacedScripts includes: aCharacter
+]
+
 { #category : 'private' }
 TextWordBreaker >> isWordFrom: start to: stop in: segments [
 	"The answer is quick for ASCII characters. For the others, the segments know it."
@@ -41,6 +50,24 @@ TextWordBreaker >> isWordFrom: start to: stop in: segments [
 			codePoint < 128 ifFalse: [ ^ segments isWordAt: start ].
 			(self isAlphaNumeric: codePoint) ifTrue: [ ^ true ] ].
 	^ false
+]
+
+{ #category : 'enumerating' }
+TextWordBreaker >> partsIn: aString do: aBlock [
+	"Evaluate aBlock with the first and the last index of each part of a question that is searched for itself. In a script without spaces, each word is one. The other words between two of them stay together, as the person who wrote them put no space there."
+
+	| first last |
+	first := last := 0.
+	self wordsIn: aString do: [ :start :stop |
+			(self isUnspaced: (aString at: start))
+				ifTrue: [
+						first > 0 ifTrue: [ aBlock value: first value: last ].
+						first := 0.
+						aBlock value: start value: stop ]
+				ifFalse: [
+						first = 0 ifTrue: [ first := start ].
+						last := stop ] ].
+	first > 0 ifTrue: [ aBlock value: first value: last ]
 ]
 
 { #category : 'accessing' }

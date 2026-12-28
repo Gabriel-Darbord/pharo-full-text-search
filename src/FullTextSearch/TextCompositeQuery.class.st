@@ -20,6 +20,12 @@ TextCompositeQuery class >> children: aCollection [
 	^ self new setChildren: aCollection asArray
 ]
 
+{ #category : 'converting' }
+TextCompositeQuery >> asUnwanted [
+
+	^ self class children: (children collect: [ :each | each asUnwanted ])
+]
+
 { #category : 'accessing' }
 TextCompositeQuery >> children [
 

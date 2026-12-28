@@ -98,7 +98,8 @@ TextPhraseQuery >> writeOn: aStream [
 	| isPlain |
 	isPlain := string isNotEmpty and: [
 			           (string noneSatisfy: [ :each | each isSeparator or: [ '()"*~:' includes: each ] ]) and: [
-				           string first ~= $- and: [ (#( 'AND' 'OR' 'NOT' ) includes: string) not ] ] ].
+				           string first ~= $- and: [
+					           (#( 'AND' 'OR' 'NOT' ) includes: string) not and: [ (TextUnspacedScripts areIn: string) not ] ] ] ].
 	isPlain ifTrue: [ ^ aStream nextPutAll: string ].
 	aStream
 		nextPut: $";

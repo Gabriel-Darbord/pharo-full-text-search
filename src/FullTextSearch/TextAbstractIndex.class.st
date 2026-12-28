@@ -90,9 +90,7 @@ TextAbstractIndex >> checkFields: anArray [
 	names = (fields collect: [ :each | each name ] as: Array) ifFalse: [
 		TextIndexFileError signal: ('The file has other fields: {1}' format: { (', ' join: names) }) ].
 	fields with: anArray do: [ :field :each |
-			field analyzer signature = each value ifFalse: [
-					TextIndexFileError signal:
-						('The file has other words in the field {1}, as its analyzer has changed. Read the objects again' format: { field name }) ] ]
+		field analyzer signature = each value ifFalse: [ TextIndexFileError signal: (self differenceOf: field from: each value) ] ]
 ]
 
 { #category : 'cleaning' }
@@ -100,6 +98,22 @@ TextAbstractIndex >> compact [
 	"Leave nothing of the objects that were removed or replaced."
 
 	self subclassResponsibility
+]
+
+{ #category : 'private' }
+TextAbstractIndex >> differenceOf: aField from: aSignature [
+	"Say why the words of the field in a file are not those of aField. aSignature is that of the analyzer that made the file."
+
+	| mine problem |
+	mine := aField analyzer signature.
+	(TextUnspacedLanguage withWordsIn: aSignature) ifNotEmpty: [ :languages |
+			problem := languages first problemOf: mine with: aSignature.
+			problem ifNotNil: [
+					^ 'The words of the field {1} in the file come from the dictionary {2}. {3}' format: {
+							  aField name.
+							  languages first group.
+							  problem } ] ].
+	^ 'The file has other words in the field {1}, as its analyzer has changed. Read the objects again' format: { aField name }
 ]
 
 { #category : 'enumerating' }
