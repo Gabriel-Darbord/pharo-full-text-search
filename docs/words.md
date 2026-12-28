@@ -193,3 +193,120 @@ again and again, so an analyzer remembers what the steps made of the last ones,
 up to 20,000. It looks for a word at its place in the text, and copies it only
 when it is new. The memory for this stays small, and several processes can use
 one analyzer. When you change the chain, it forgets the words.
+
+## Why each language is cut this way
+
+There are three usual ways to cut a text without spaces: into the words of a
+dictionary, into characters, and into pairs of neighbours, as the `CJKAnalyzer`
+of Lucene does. The way was chosen for each language with the questions of the
+set `dev` of [MIRACL](https://huggingface.co/datasets/miracl/miracl). They are
+asked to passages of Wikipedia, and people have judged the answers.
+
+- nDCG@10 says how good the first ten answers are.
+- Recall@100 says how many of the right passages are among the first 100.
+
+Both go from 0 to 1. Each way was measured with the ranking of a new index, `k1`
+1.2 and `b` 0.75, and with `TextBM25 k1: 0.9 b: 0.4`, which
+[Anserini](https://github.com/castorini/anserini) uses. The rows of Lucene are
+from the same passages and questions, with the version 10.6.1. The way that
+`language:` takes is in bold.
+
+### Thai: words of the dictionary
+
+733 questions, all 542,166 passages. Anserini publishes 0.484 and 0.887.
+
+| Way | nDCG@10, 1.2 and 0.75 | recall@100 | nDCG@10, 0.9 and 0.4 | recall@100 |
+| --- | --- | --- | --- | --- |
+| **words of the dictionary** | 0.454 | 0.877 | 0.507 | 0.902 |
+| characters | 0.239 | 0.558 | 0.225 | 0.535 |
+| pairs | 0.440 | 0.830 | 0.426 | 0.808 |
+| Lucene, `ICUTokenizer` | 0.460 | 0.884 | 0.509 | 0.903 |
+| Lucene, `StandardAnalyzer` | 0.187 | 0.461 | 0.243 | 0.474 |
+| Lucene, `CJKAnalyzer` | 0.187 | 0.461 | 0.242 | 0.474 |
+| Lucene, `ThaiAnalyzer` | 0.443 | 0.867 | 0.501 | 0.893 |
+
+The words are the best of the three ways in all four columns. With the ranking of
+a new index, pairs come near, but they need twice the memory, and a question
+takes more than ten times as long. The two analyzers of Lucene that have no
+dictionary for Thai keep the text between two spaces as one word. They find
+nothing for about one question in three.
+
+Lao, Khmer and Burmese follow Thai. They were not measured.
+
+### Chinese: words of the dictionary
+
+393 questions, 496,185 passages: every passage that was judged, and a fixed
+tenth of the others.
+
+| Way | nDCG@10, 1.2 and 0.75 | recall@100 | nDCG@10, 0.9 and 0.4 | recall@100 |
+| --- | --- | --- | --- | --- |
+| **words of the dictionary** | 0.322 | 0.744 | 0.380 | 0.774 |
+| characters | 0.336 | 0.792 | 0.342 | 0.780 |
+| pairs | 0.276 | 0.741 | 0.332 | 0.775 |
+| Lucene, `ICUTokenizer` | 0.325 | 0.748 | 0.380 | 0.775 |
+| Lucene, `StandardAnalyzer` | 0.341 | 0.794 | 0.337 | 0.777 |
+| Lucene, `CJKAnalyzer` | 0.280 | 0.743 | 0.331 | 0.772 |
+| Lucene, `SmartChineseAnalyzer` | 0.319 | 0.761 | 0.369 | 0.766 |
+
+The words with `k1: 0.9 b: 0.4` have the best first answers of the three ways.
+With the ranking of a new index, the characters find more of the right passages
+than the words do. So set the ranking when an index has Chinese texts. The
+ranking is that of the whole index, so `language:` cannot set it for one field.
+
+### Japanese: characters
+
+860 questions, 504,031 passages: every passage that was judged, and a fixed
+fourteenth of the others.
+
+| Way | nDCG@10, 1.2 and 0.75 | recall@100 | nDCG@10, 0.9 and 0.4 | recall@100 |
+| --- | --- | --- | --- | --- |
+| words of the dictionary | 0.484 | 0.909 | 0.521 | 0.924 |
+| **characters** | 0.523 | 0.913 | 0.546 | 0.928 |
+| pairs | 0.442 | 0.872 | 0.483 | 0.895 |
+| Lucene, `ICUTokenizer` | 0.485 | 0.910 | 0.519 | 0.923 |
+| Lucene, `StandardAnalyzer` | 0.525 | 0.913 | 0.542 | 0.926 |
+| Lucene, `CJKAnalyzer` | 0.447 | 0.876 | 0.484 | 0.901 |
+| Lucene, `JapaneseAnalyzer` | 0.485 | 0.916 | 0.533 | 0.937 |
+
+With both rankings, the characters have better first answers than the words of
+the dictionary, and find as many of the right passages. Many Japanese words have
+one or two characters, and a run of Katakana is one word without a dictionary
+too. With `k1: 0.9 b: 0.4`, the `JapaneseAnalyzer` of Lucene finds a few more of
+the right passages. It knows the grammar and the basic form of a word, which a
+list of words does not.
+
+### How to read these numbers
+
+- The passages in Chinese and Japanese are a sample. With fewer wrong passages
+  every number is higher, so compare them only with each other.
+- When other questions are drawn, a mean moves by 0.02 to 0.04. Two ways are
+  compared on the same questions, which is more exact: `checks/miracl.py` prints
+  the range of each difference.
+- With the same words, this project and Lucene differ a little. Lucene keeps the
+  length of a text in one byte, and its `ICUTokenizer` was used without a step
+  that removes accents.
+
+[Checks](checks.md#languages-without-spaces) says how to measure again.
+
+## What a dictionary costs
+
+An image that loads no group of a language has nothing of this. The numbers are
+rounded.
+
+| Group | Added to the image | Added to the memory when it is used |
+| --- | --- | --- |
+| `Thai` | 0.1 MB | 0.2 MB |
+| `Lao` | 0.2 MB | 0.2 MB |
+| `Khmer` | 0.5 MB | 0.5 MB |
+| `Burmese` | 0.2 MB | 0.3 MB |
+| `ChineseJapanese` | 1.4 MB | 2.8 MB |
+
+- The first group also brings the code that all of them share, which is less than
+  1 MB.
+- A dictionary is unpacked when it is used for the first time. This takes less
+  than a fifth of a second.
+- To read texts takes longer than with single characters: up to a third longer in
+  Thai, and two to three times as long in Chinese.
+- To answer a question takes less time, as a word is in fewer texts than a
+  character. Among the passages above, it was about 3 times faster in Chinese, and
+  more than 20 times faster in Thai.
