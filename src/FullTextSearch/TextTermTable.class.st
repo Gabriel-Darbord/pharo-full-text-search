@@ -176,22 +176,32 @@ TextTermTable >> readFrom: aReader [
 
 { #category : 'converting' }
 TextTermTable >> renumbered: numbers [
-	"Answer the same table with the new number of each document. The words of dead documents are left out."
+	"Answer the same table with the new number of each document. The words of dead documents are left out. The new table has its size from the start: the words come in the order of their hashes, and in a table that is too small they would all wait at the same places."
 
-	| terms |
-	terms := self class new.
+	| kept terms |
+	kept := OrderedCollection new.
 	self do: [ :each |
 			| postings |
 			postings := each renumbered: numbers.
-			postings isEmpty ifFalse: [ terms add: postings ] ].
+			postings isEmpty ifFalse: [ kept add: postings ] ].
+	terms := self class new.
+	terms reserve: kept size.
+	kept do: [ :each | terms add: each ].
 	^ terms
+]
+
+{ #category : 'private' }
+TextTermTable >> reserve: anInteger [
+	"I am empty. Make the array large enough for so many words."
+
+	array := Array new: (anInteger * 2 max: 32) asLargerPowerOfTwo
 ]
 
 { #category : 'initialization' }
 TextTermTable >> setSorted: anArray [
 	"anArray has postings in the order of their words, each word once."
 
-	array := Array new: (anArray size * 2 max: 32) asLargerPowerOfTwo.
+	self reserve: anArray size.
 	anArray do: [ :each | array at: (self indexOf: each term) put: each ].
 	size := anArray size.
 	sorted := anArray
