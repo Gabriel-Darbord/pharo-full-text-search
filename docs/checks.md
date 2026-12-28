@@ -136,7 +136,7 @@ the versions and compares the checksums. Lucene needs Java 21.
 dictionaries. `checks/lucene/Words.java` does the same with the `ICUTokenizer` of
 Lucene. It gives Lucene the version of ICU that the dictionaries here come from,
 because Lucene brings an older one. `checks/words.py` compares the place of
-every word. Each difference must have one of the four reasons that the program
+every word. Each difference must have one of the reasons that the program
 explains.
 
 ```

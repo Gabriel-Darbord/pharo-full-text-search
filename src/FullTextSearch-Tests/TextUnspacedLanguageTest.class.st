@@ -232,6 +232,37 @@ TextUnspacedLanguageTest >> testPrefix [
 ]
 
 { #category : 'tests' }
+TextUnspacedLanguageTest >> testPrefixChangesTheWordsBefore [
+	"The dictionary cuts the words before the last one in another way when that one is not finished."
+
+	| analyzer indexes |
+	analyzer := TextAnalyzer language: 'thai'.
+	self assert: (analyzer stringsIn: 'ร้านอาห') equals: #( 'ร้า' 'นอาห' ).
+	self assert: (analyzer stringsIn: 'ร้านอาหาร') equals: #( 'ร้าน' 'อาหาร' ).
+	self assert: (analyzer stringsIn: 'ผลง') equals: #( 'ผลง' ).
+	self assert: (analyzer stringsIn: 'ผลงาน') equals: #( 'ผล' 'งาน' ).
+	indexes := self indexesOf: #( 'ร้านอาหารทะเลสด' 'มหาวิทยาลัยเชียงใหม่' 'มีผลงาน' ) in: 'thai'.
+	self assert: 'ร้านอาห*' shows: #( '[ร้านอาหาร]ทะเลสด' ) in: indexes.
+	self assert: '"ร้าน อาห"*' shows: #( '[ร้านอาหาร]ทะเลสด' ) in: indexes.
+	self assert: 'อาหารทะเลส*' shows: #( 'ร้าน[อาหารทะเลสด]' ) in: indexes.
+	self assert: 'มหาวิทยาลัยเชียงให*' shows: #( '[มหาวิทยาลัยเชียงใหม่]' ) in: indexes.
+	self assert: 'ผลง*' shows: #( 'มี[ผลงาน]' ) in: indexes.
+	self assert: 'อาหารร้าน*' shows: #(  ) in: indexes
+]
+
+{ #category : 'tests' }
+TextUnspacedLanguageTest >> testPrefixCountsAPlaceOnce [
+	"Of the cuts that are tried, two must not be the same one."
+
+	(self indexesOf: #( 'ภาษาไทยและภาษาไทย' ) in: 'thai') do: [ :each |
+			#( 'ภาษาไท*' 'ภาษาไทย*' 'ภาษ*' '"ภาษาไทย"' ) do: [ :question |
+					| hit |
+					hit := (each search: question) first.
+					self assert: hit places size equals: 2.
+					self assert: hit score equals: (each search: '"ภาษาไทย"') first score ] ]
+]
+
+{ #category : 'tests' }
 TextUnspacedLanguageTest >> testQuestionWithoutSpaces [
 
 	self assert: 'ฉันรักมหาวิทยาลัย' shows: #( '[ฉันรัก]ประเทศลาว' '[มหาวิทยาลัย]ในกรุงเทพ' ) in: self thai.
@@ -278,6 +309,29 @@ TextUnspacedLanguageTest >> testUnwanted [
 	self assert: '-ภาษาไทย' shows: #( 'มหาวิทยาลัยในกรุงเทพ' 'ฉันรักประเทศลาว' ) in: self thai.
 	self assert: 'NOT 北京大学' shows: #( '我喜欢学习中文' '上海在北京的南边' ) in: self chinese.
 	self assert: '都 -東京' shows: #( '京[都]に行く' ) in: self japanese
+]
+
+{ #category : 'tests' }
+TextUnspacedLanguageTest >> testWordBesideAnotherScript [
+	"The rules of Unicode keep letters and digits together. A person searches the word without the number."
+
+	| indexes |
+	{
+		('thai' -> 'ช่อง3 ปี๒๕๕๐' -> #( 'ช่อง' '3' 'ปี' '๒๕๕๐' )).
+		('thai' -> 'ราคา3.50บาท' -> #( 'ราคา' '3.50' 'บาท' )).
+		('thai' -> 'ใช้iPhoneถ่ายรูป' -> #( 'ใช้' 'iphone' 'ถ่าย' 'รูป' )).
+		('thai' -> 'ไทย.com พ.ศ. 3G' -> #( 'ไทย' 'com' 'พ.ศ' '3g' )).
+		('lao' -> 'ພາສາ3' -> #( 'ພາສາ' '3' )).
+		('khmer' -> 'ងាយ3' -> #( 'ងាយ' '3' )).
+		('burmese' -> 'စာ3' -> #( 'စာ' '3' )).
+		('chinese' -> '学习3G' -> #( '学习' '3g' )) } do: [ :each |
+		self assert: ((TextAnalyzer language: each key key) stringsIn: each key value) equals: each value ].
+	indexes := self indexesOf: #( 'ใช้iPhoneถ่ายรูปปี2010' ) in: 'thai'.
+	self assert: 'iphone' shows: #( 'ใช้[iPhone]ถ่ายรูปปี2010' ) in: indexes.
+	self assert: '2010' shows: #( 'ใช้iPhoneถ่ายรูปปี[2010]' ) in: indexes.
+	self assert: 'ปี' shows: #( 'ใช้iPhoneถ่ายรูป[ปี]2010' ) in: indexes.
+	self assert: 'ปี20*' shows: #( 'ใช้iPhoneถ่ายรูป[ปี2010]' ) in: indexes.
+	self assert: '"ปี2010"' shows: #( 'ใช้iPhoneถ่ายรูป[ปี2010]' ) in: indexes
 ]
 
 { #category : 'data' }

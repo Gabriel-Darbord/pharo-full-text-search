@@ -6,8 +6,11 @@ Both programs cut the same passages with the dictionaries of the same version of
 where their words are in checks/results. Each difference must have one of these reasons:
 
 script      The ICUTokenizer cuts a text where the script changes, before it looks for words: 3G
-            is two words when a Thai or a Chinese word stands before it. The rules of Unicode keep
-            letters and digits together.
+            is two words when a Thai or a Chinese word stands before it. We keep the letters and
+            digits of 3G together, as the rules of Unicode do. A word of the language itself must
+            never be in such a difference: we cut between it and 3G too.
+digits      A Thai word and a number that stand together, such as ปี2010, are one word for the
+            ICUTokenizer. We cut there, because a person who searches ปี wants this text too.
 dictionary  The ICUTokenizer always has the dictionaries of all languages. An analyzer has those of
             its own language, so a Chinese name in a Thai text is cut into characters.
 number      A number that is one character, such as the one half or a digit in a circle, is a word
@@ -46,14 +49,43 @@ def scripts(text):
     return {script(each) for each in text}
 
 
-def is_script(text, theirs, ours):
-    """Our one word has all of theirs, which are cut where the script changes."""
+def is_script(language, text, theirs, ours):
+    """Our one word, in other scripts, has all of theirs, which are cut where the script changes."""
     if len(ours) != 1 or len(theirs) < 2:
+        return False
+    if scripts(text[ours[0][0] - 1 : ours[0][1]]) & DICTIONARIES[language]:
         return False
     if theirs[0][0] != ours[0][0] or theirs[-1][1] != ours[0][1]:
         return False
     parts = [scripts(text[start - 1 : stop]) for start, stop in theirs]
     return all(one != other for one, other in zip(parts, parts[1:]))
+
+
+def cuts(words):
+    """Where one word ends and the next one starts, or None when something is between two words."""
+    if not words or any(one[1] + 1 != other[0] for one, other in zip(words, words[1:])):
+        return None
+    return {each[1] for each in words[:-1]}
+
+
+def is_digits(language, text, theirs, ours):
+    """Only we cut between a number and a word of the language, as in ปี2010 or in และ707s."""
+    lucene, pharo = cuts(theirs), cuts(ours)
+    if lucene is None or pharo is None or not pharo - lucene:
+        return False
+    if (theirs[0][0], theirs[-1][1]) != (ours[0][0], ours[-1][1]):
+        return False
+
+    def is_word(character):
+        return script(character) in DICTIONARIES[language]
+
+    def is_between(cut):
+        one, other = text[cut - 1], text[cut]
+        return (is_word(one) and other.isdecimal()) or (one.isdecimal() and is_word(other))
+
+    return all(is_between(each) for each in pharo - lucene) and not any(
+        is_word(text[each - 1]) or is_word(text[each]) for each in lucene - pharo
+    )
 
 
 def is_dictionary(language, text, start, stop):
@@ -71,8 +103,10 @@ def is_alone(text, words, others, categories):
 
 
 def reason(language, text, start, stop, theirs, ours):
-    if is_script(text, theirs, ours):
+    if is_script(language, text, theirs, ours):
         return "script"
+    if is_digits(language, text, theirs, ours):
+        return "digits"
     if is_dictionary(language, text, start, stop):
         return "dictionary"
     if is_alone(text, ours, theirs, {"No"}):

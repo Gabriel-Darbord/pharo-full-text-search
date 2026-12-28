@@ -8,6 +8,8 @@ analyzer breaker class. ""TextDictionaryBreaker""
 analyzer stringsIn: 'ภาษาไทยง่าย'. ""#('ภาษา' 'ไทย' 'ง่าย')""
 ```
 
+The rules of Unicode keep letters and digits together. I cut where a word of these languages meets a number or a word of another script, so `ช่อง3` is `ช่อง` and `3`.
+
 I can have several dictionaries, for texts that mix the languages:
 
 ```smalltalk
@@ -54,6 +56,30 @@ TextDictionaryBreaker class >> languages: aCollection [
 		  ((classes asSet asArray sort: [ :one :other | one name < other name ]) collect: [ :each | each default ])
 ]
 
+{ #category : 'private' }
+TextDictionaryBreaker >> cutFrom: start to: stop in: segments do: aBlock [
+	"The rules of Unicode keep letters and digits together, so a word of a dictionary would be one word with the number or the English word that stands next to it. I cut there. A sign between the two, such as a point, is in neither."
+
+	| first last wasUnspaced |
+	first := last := start.
+	wasUnspaced := nil.
+	start to: stop do: [ :index |
+			| class |
+			class := segments classAt: index.
+			(class isAnyOf: #( #Extend #Format #ZWJ ))
+				ifTrue: [ last = (index - 1) ifTrue: [ last := index ] ]
+				ifFalse: [
+						(class has: #WordLike) ifTrue: [
+								| isUnspaced |
+								isUnspaced := self isUnspaced: (segments string at: index).
+								(wasUnspaced isNil or: [ wasUnspaced = isUnspaced ]) ifFalse: [
+										aBlock value: first value: last.
+										first := index ].
+								wasUnspaced := isUnspaced.
+								last := index ] ] ].
+	aBlock value: first value: stop
+]
+
 { #category : 'testing' }
 TextDictionaryBreaker >> isUnspaced: aCharacter [
 	"Another script without spaces has no words for me."
@@ -97,5 +123,10 @@ TextDictionaryBreaker >> wordsIn: aString do: aBlock [
 	| segments |
 	segments := UnicodeDictionaryWords on: aString dictionaries: dictionaries.
 	segments startsAndEndsDo: [ :start :stop |
-		(self isWordFrom: start to: stop in: segments) ifTrue: [ aBlock value: start value: stop ] ]
+			(self isWordFrom: start to: stop in: segments) ifTrue: [
+					self
+						cutFrom: start
+						to: stop
+						in: segments
+						do: aBlock ] ]
 ]

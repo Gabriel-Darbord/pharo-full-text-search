@@ -118,6 +118,12 @@ What to know about them:
 - A dictionary cuts a text by its neighbours, so a word can be cut in another
   way in the question than in the text. Then it is not found. This happens most
   with names that are not in the dictionary.
+- Before `*`, the last word is not finished, so the dictionary could cut the words
+  before it in the wrong place. Each place where the last word can start is tried:
+  `ร้านอาห*` finds `ร้านอาหาร`.
+- With a dictionary, a word ends where a number or a word of another script
+  starts. `ช่อง3` is `ช่อง` and `3`, and `ใช้iPhone` is `ใช้` and `iphone`. Letters
+  and digits of other scripts stay together, as in `3G`.
 - With characters, a word is also found inside another one: `京都` finds `東京都`.
 - A text in another language in the same field is cut as `TextWordBreaker` does.
   An English word keeps its form, as there are no stems.
