@@ -260,13 +260,14 @@ TextQueryParser >> readEndingOf: aString else: aBlock [
 
 	| start query |
 	start := position.
-	query := self next
-		         caseOf: {
-				         ([ $* ] -> [
-					          position := position + 1.
-					          TextQuery prefix: aString ]).
-				         ([ $~ ] -> [ self readDistanceFor: aString ]) }
-		         otherwise: [ aBlock value ].
+	query := self next = $*
+		         ifTrue: [
+				         position := position + 1.
+				         TextQuery prefix: aString ]
+		         ifFalse: [
+				         self next = $~
+					         ifTrue: [ self readDistanceFor: aString ]
+					         ifFalse: [ aBlock value ] ].
 	(position = start or: [ self isEndAt: position ]) ifFalse: [ self signal: 'This sign can only be at the end of a word' at: start ].
 	self skipSpaces.
 	^ query
