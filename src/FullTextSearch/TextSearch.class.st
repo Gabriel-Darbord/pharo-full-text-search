@@ -89,6 +89,13 @@ TextSearch >> allDocuments [
 	^ (1 to: documents last) select: [ :each | documents isAlive: each ]
 ]
 
+{ #category : 'accessing' }
+TextSearch >> analyzers [
+	"Answer the analyzer of each field that is searched now."
+
+	^ scope collect: [ :each | (fields at: each) analyzer ] as: Array
+]
+
 { #category : 'private' }
 TextSearch >> averageLengthIn: aContent [
 

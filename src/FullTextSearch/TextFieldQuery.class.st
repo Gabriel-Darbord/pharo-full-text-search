@@ -30,6 +30,12 @@ TextFieldQuery class >> field: aSymbol query: aQuery [
 	^ self new setField: aSymbol query: aQuery
 ]
 
+{ #category : 'converting' }
+TextFieldQuery >> asUnwanted [
+
+	^ query asUnwanted inField: field
+]
+
 { #category : 'searching' }
 TextFieldQuery >> explain: aDocument in: aSearch [
 

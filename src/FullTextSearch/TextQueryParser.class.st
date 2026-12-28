@@ -181,6 +181,17 @@ TextQueryParser >> parse: aString fields: aCollection [
 ]
 
 { #category : 'private' }
+TextQueryParser >> questionFor: aString [
+	"aString has no spaces. In some scripts it can have several words all the same."
+
+	(TextUnspacedScripts areIn: aString) ifFalse: [ ^ TextQuery phrase: aString ].
+	^ (TextQuery wordsIn: aString)
+		  requiresAll: requiresAll;
+		  maximumWords: maximumWords;
+		  yourself
+]
+
+{ #category : 'private' }
 TextQueryParser >> read: aString fields: aCollection [
 
 	string := aString asString.
@@ -244,19 +255,18 @@ TextQueryParser >> readDistanceFor: aString [
 ]
 
 { #category : 'reading' }
-TextQueryParser >> readEndingOf: aString [
-	"Read the star or the tilde after a word or a phrase."
+TextQueryParser >> readEndingOf: aString else: aBlock [
+	"Read the star or the tilde after a word or a phrase. aBlock answers the question when there is none."
 
 	| start query |
 	start := position.
-	query := self next = $*
-		         ifTrue: [
-				         position := position + 1.
-				         TextQuery prefix: aString ]
-		         ifFalse: [
-				         self next = $~
-					         ifTrue: [ self readDistanceFor: aString ]
-					         ifFalse: [ TextQuery phrase: aString ] ].
+	query := self next
+		         caseOf: {
+				         ([ $* ] -> [
+					          position := position + 1.
+					          TextQuery prefix: aString ]).
+				         ([ $~ ] -> [ self readDistanceFor: aString ]) }
+		         otherwise: [ aBlock value ].
 	(position = start or: [ self isEndAt: position ]) ifFalse: [ self signal: 'This sign can only be at the end of a word' at: start ].
 	self skipSpaces.
 	^ query
@@ -314,7 +324,7 @@ TextQueryParser >> readPhrase [
 	stop = 0 ifTrue: [ self signal: 'These quotes are not closed' at: position ].
 	text := string copyFrom: position + 1 to: stop - 1.
 	position := stop + 1.
-	^ self readEndingOf: text
+	^ self readEndingOf: text else: [ TextQuery phrase: text ]
 ]
 
 { #category : 'private' }
@@ -324,7 +334,7 @@ TextQueryParser >> readPlainWords [
 	| text words |
 	text := string first: (string size min: maximumSize).
 	words := text substrings: (text select: [ :each | self isSpace: each ]) asSet asArray.
-	^ self join: ((words first: (words size min: maximumWords)) collect: [ :each | TextQuery phrase: each ])
+	^ self join: ((words first: (words size min: maximumWords)) collect: [ :each | self questionFor: each ])
 ]
 
 { #category : 'private' }
@@ -372,7 +382,7 @@ TextQueryParser >> readWord [
 			position := position + 1 ].
 	text := string copyFrom: start to: position - 1.
 	text ifEmpty: [ self signal: 'A word must come before this sign' at: position ].
-	^ self readEndingOf: text
+	^ self readEndingOf: text else: [ self questionFor: text ]
 ]
 
 { #category : 'configuring' }

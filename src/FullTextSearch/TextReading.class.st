@@ -64,6 +64,7 @@ TextReading >> excerptOf: index size: anInteger [
 	^ TextExcerpt
 		  field: (fields at: index) name
 		  text: (texts at: index)
+		  words: (words at: index)
 		  places: (self places select: [ :each | each field = (fields at: index) name ])
 		  size: anInteger
 ]

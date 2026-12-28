@@ -121,6 +121,26 @@ TextStepTest >> testStopWords [
 	self assert: (TextStopWordStep words: #( 'todo' )) converts: #( 'todo' nil 'the' 'the' )
 ]
 
+{ #category : 'tests' }
+TextStepTest >> testWidth [
+	"The normalization form KC of Unicode is another way to find the same forms. It knows more characters, so only these are compared."
+
+	| step form letters marks |
+	step := TextWidthStep new.
+	form := UnicodeNormalizationForm nfkc.
+	letters := {
+		           (16r3041 to: 16r3096).
+		           (16r309D to: 16r309E).
+		           (16r30A1 to: 16r30FE).
+		           (16rFF01 to: 16rFF5E).
+		           (16rFF65 to: 16rFF9D) } flatCollect: [ :each | each asArray ].
+	marks := #( 16r3099 16r309A 16rFF9E 16rFF9F ).
+	letters do: [ :letter |
+			{ (String with: letter asCharacter) } , (marks collect: [ :mark | String with: letter asCharacter with: mark asCharacter ])
+				do: [ :each | self assert: each -> (step convert: each) equals: each -> (form normalize: each) ] ].
+	self assert: (step convert: 'été') equals: 'été'
+]
+
 { #category : 'helpers' }
 TextStepTest >> wordOf: aString [
 
